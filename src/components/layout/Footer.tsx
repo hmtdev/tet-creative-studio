@@ -1,5 +1,9 @@
+import { Check, Copy } from 'lucide-react';
+import { useState } from 'react';
 import { useI18n } from '../../app/providers/I18nProvider';
+import { useSessionAssets } from '../../app/providers/SessionAssetsProvider';
 import type { AppRoute } from '../../app/routes';
+import { formatShortAnonymousId } from '../../core/storage/anonymousId';
 import { STUDIO_IMAGES } from '../../data/assets';
 import { TOOL_ORDER } from '../../data/i18n';
 
@@ -8,7 +12,19 @@ interface FooterProps {
 }
 
 export function Footer({ onNavigate }: FooterProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { anonymousId } = useSessionAssets();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(anonymousId);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // clipboard unavailable
+    }
+  };
 
   return (
     <footer className="border-t border-[#F0E0CE] bg-[#FFFBF4]">
@@ -72,18 +88,60 @@ export function Footer({ onNavigate }: FooterProps) {
               <li>
                 <button
                   type="button"
+                  onClick={() => onNavigate({ page: 'community' })}
+                  className="hover:text-[#9F1D25] cursor-pointer"
+                >
+                  Community
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate({ page: 'ai-request' })}
+                  className="hover:text-[#9F1D25] cursor-pointer"
+                >
+                  {lang === 'vi' ? 'Tạo bằng AI' : 'AI Studio'}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={() => onNavigate({ page: 'about' })}
                   className="hover:text-[#9F1D25] cursor-pointer"
                 >
                   {t.nav.about}
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate({ page: 'admin' })}
+                  className="hover:text-[#9F1D25] cursor-pointer"
+                >
+                  {lang === 'vi' ? 'Quản trị (Admin)' : 'Admin'}
+                </button>
+              </li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-10 border-t border-[#EAE0D2] pt-6 text-xs text-[#665E57]">
-          {t.footer.copyright}
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE0D2] pt-6 text-xs text-[#665E57]">
+          <span>{t.footer.copyright}</span>
+          <button
+            type="button"
+            onClick={() => void handleCopyId()}
+            title={`${lang === 'vi' ? 'Sao chép mã thiết bị lưu local' : 'Copy local device ID'}: ${anonymousId}`}
+            className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#7A685F] transition-colors hover:text-[#252525] cursor-pointer"
+          >
+            <span>
+              {lang === 'vi' ? 'ID thiết bị:' : 'Device ID:'} {formatShortAnonymousId(anonymousId)}
+            </span>
+            {copied ? (
+              <Check className="h-3 w-3 text-emerald-700" />
+            ) : (
+              <Copy className="h-3 w-3 opacity-70" />
+            )}
+          </button>
         </div>
       </div>
     </footer>

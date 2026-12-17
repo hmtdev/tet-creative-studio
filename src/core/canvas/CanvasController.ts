@@ -361,6 +361,10 @@ export class CanvasController {
 
   public async loadTemplate(template: TetTemplate): Promise<void> {
     if (this.disposed) return;
+    if (template.fabricJson && template.elements.length === 0) {
+      await this.loadProjectJson(template.fabricJson, template.canvasWidth, template.canvasHeight);
+      return;
+    }
     this.suppressHistory = true;
     try {
       this.canvas.clear();

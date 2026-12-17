@@ -126,6 +126,12 @@ export interface TetTemplate {
   elements: TemplateElement[];
   featured?: boolean;
   trending?: boolean;
+  source?: 'builtin' | 'community' | 'admin';
+  isCommunity?: boolean;
+  authorName?: string;
+  thumbnailDataUrl?: string;
+  fabricJson?: Record<string, unknown>;
+  status?: 'pending' | 'approved' | 'rejected';
   countTemplate?: {
     singular: string;
     plural: string;
@@ -139,12 +145,14 @@ export interface VectorAsset {
   nameEn: string;
   group: 'flower' | 'food' | 'luck' | 'calligraphy' | 'frame' | 'corner' | 'badge' | 'meme';
   svg: string;
+  imageDataUrl?: string;
   defaultWidth: number;
   defaultHeight: number;
 }
 
 export interface SessionUpload {
   id: string;
+  anonymousId?: string;
   name: string;
   dataUrl: string;
   width: number;
@@ -154,6 +162,7 @@ export interface SessionUpload {
 
 export interface SessionSticker {
   id: string;
+  anonymousId?: string;
   name: string;
   dataUrl: string;
   originalDataUrl: string;
@@ -167,6 +176,7 @@ export interface SessionSticker {
 
 export interface SavedProject {
   id: string;
+  anonymousId?: string;
   name: string;
   category: ToolCategory;
   templateId: string | null;

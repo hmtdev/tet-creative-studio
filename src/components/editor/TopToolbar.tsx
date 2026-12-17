@@ -5,10 +5,12 @@ import {
   FileDown,
   FilePlus2,
   FileUp,
+  Globe,
   MoreHorizontal,
   Ratio,
   Redo2,
   Save,
+  ShieldCheck,
   Trash2,
   Undo2,
 } from 'lucide-react';
@@ -36,6 +38,10 @@ interface TopToolbarProps {
   onImportJson: (file: File) => void;
   onPreview: () => void;
   onDownload: () => void;
+  onPublishTemplate: () => void;
+  isAdmin?: boolean;
+  isEditingCloudTemplate?: boolean;
+  onNavigateAdmin?: () => void;
 }
 
 export function TopToolbar({
@@ -57,9 +63,24 @@ export function TopToolbar({
   onImportJson,
   onPreview,
   onDownload,
+  onPublishTemplate,
+  isAdmin,
+  isEditingCloudTemplate,
+  onNavigateAdmin,
 }: TopToolbarProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const e = t.editor;
+  const publishLabel = isAdmin
+    ? isEditingCloudTemplate
+      ? lang === 'vi'
+        ? 'Cập nhật mẫu'
+        : 'Update template'
+      : lang === 'vi'
+        ? 'Lưu thành mẫu'
+        : 'Save template'
+    : lang === 'vi'
+      ? 'Chia sẻ mẫu'
+      : 'Share template';
   const [menuOpen, setMenuOpen] = useState(false);
   const jsonRef = useRef<HTMLInputElement | null>(null);
 
@@ -71,6 +92,19 @@ export function TopToolbar({
           <ArrowLeft className="h-4 w-4" />
           <span className="hidden md:inline">{e.back}</span>
         </Button>
+        {isAdmin && onNavigateAdmin && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onNavigateAdmin}
+            title={lang === 'vi' ? 'Quay lại trang Quản trị' : 'Back to Admin dashboard'}
+            aria-label={lang === 'vi' ? 'Trang quản trị' : 'Admin dashboard'}
+            className="px-2 text-[#9F1D25] hover:bg-[#FFF2E4] hover:text-[#9F1D25]"
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span className="hidden lg:inline">{lang === 'vi' ? 'Quản trị' : 'Admin'}</span>
+          </Button>
+        )}
         <div className="h-5 w-px bg-[#EAE0D2] hidden sm:block" />
         <input
           type="text"
@@ -194,6 +228,31 @@ export function TopToolbar({
                   <FileUp className="h-3.5 w-3.5 text-[#665E57]" />
                   {e.restoreJson}
                 </button>
+                <div className="my-1 h-px bg-[#EAE0D2]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onPublishTemplate();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#9F1D25] hover:bg-[#FFF9F0] cursor-pointer"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  {publishLabel}
+                </button>
+                {isAdmin && onNavigateAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onNavigateAdmin();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#252525] hover:bg-[#FFF9F0] cursor-pointer"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#665E57]" />
+                    {lang === 'vi' ? 'Trang quản trị' : 'Admin dashboard'}
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -211,8 +270,19 @@ export function TopToolbar({
         </div>
       </div>
 
-      {/* Right: Preview + Download */}
+      {/* Right: Publish template + Preview + Download */}
       <div className="flex items-center gap-1.5 sm:gap-2">
+        <Button
+          size="sm"
+          variant={isAdmin ? 'gold' : 'outline'}
+          onClick={onPublishTemplate}
+          title={publishLabel}
+          aria-label={publishLabel}
+          className="px-2.5"
+        >
+          <Globe className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">{publishLabel}</span>
+        </Button>
         <Button size="sm" variant="outline" onClick={onPreview} className="px-2.5">
           <Eye className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">{e.preview}</span>

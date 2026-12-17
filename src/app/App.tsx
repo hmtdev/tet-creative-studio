@@ -2,9 +2,11 @@ import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AboutPage } from '../components/homepage/AboutPage';
 import { HomePage } from '../components/homepage/HomePage';
+import { ErrorBoundary } from '../components/layout/ErrorBoundary';
 import { Footer } from '../components/layout/Footer';
 import { Header } from '../components/layout/Header';
 import { TemplatesPage } from '../components/templates/TemplatesPage';
+import { CommunityProvider } from './providers/CommunityProvider';
 import { I18nProvider } from './providers/I18nProvider';
 import { SessionAssetsProvider } from './providers/SessionAssetsProvider';
 import { ToastProvider } from './providers/ToastProvider';
@@ -13,6 +15,24 @@ import { useAppRoute } from './routes';
 const EditorWorkspace = lazy(() =>
   import('../components/editor/EditorWorkspace').then((m) => ({
     default: m.EditorWorkspace,
+  }))
+);
+
+const AdminPage = lazy(() =>
+  import('../components/admin/AdminPage').then((m) => ({
+    default: m.AdminPage,
+  }))
+);
+
+const AiRequestPage = lazy(() =>
+  import('../components/community/AiRequestPage').then((m) => ({
+    default: m.AiRequestPage,
+  }))
+);
+
+const CommunityPage = lazy(() =>
+  import('../components/community/CommunityPage').then((m) => ({
+    default: m.CommunityPage,
   }))
 );
 
@@ -29,11 +49,13 @@ function AppShell() {
         }
       >
         <EditorWorkspace
-          key={`${route.tool}-${route.templateId ?? ''}-${route.projectId ?? ''}`}
+          key={`${route.tool}-${route.templateId ?? ''}-${route.projectId ?? ''}-${route.requestId ?? ''}`}
           tool={route.tool}
           initialTemplateId={route.templateId}
           initialProjectId={route.projectId}
+          initialRequestId={route.requestId}
           onNavigateHome={() => navigate({ page: 'home' })}
+          onNavigateAdmin={() => navigate({ page: 'admin' })}
         />
       </Suspense>
     );
@@ -47,7 +69,40 @@ function AppShell() {
         {route.page === 'templates' && (
           <TemplatesPage initialCategory={route.category} onNavigate={navigate} />
         )}
+        {route.page === 'community' && (
+          <Suspense
+            fallback={
+              <div className="flex min-h-[70vh] items-center justify-center bg-[#FFFBF4]">
+                <Loader2 className="h-7 w-7 animate-spin text-[#D92D32]" />
+              </div>
+            }
+          >
+            <CommunityPage onNavigate={navigate} />
+          </Suspense>
+        )}
+        {route.page === 'ai-request' && (
+          <Suspense
+            fallback={
+              <div className="flex min-h-[70vh] items-center justify-center bg-[#FFFBF4]">
+                <Loader2 className="h-7 w-7 animate-spin text-[#D92D32]" />
+              </div>
+            }
+          >
+            <AiRequestPage onNavigate={navigate} />
+          </Suspense>
+        )}
         {route.page === 'about' && <AboutPage onNavigate={navigate} />}
+        {route.page === 'admin' && (
+          <Suspense
+            fallback={
+              <div className="flex min-h-[70vh] items-center justify-center bg-[#FFFBF4]">
+                <Loader2 className="h-7 w-7 animate-spin text-[#D92D32]" />
+              </div>
+            }
+          >
+            <AdminPage onNavigate={navigate} />
+          </Suspense>
+        )}
       </main>
       <Footer onNavigate={navigate} />
     </div>
@@ -56,12 +111,16 @@ function AppShell() {
 
 export default function App() {
   return (
-    <I18nProvider>
-      <ToastProvider>
-        <SessionAssetsProvider>
-          <AppShell />
-        </SessionAssetsProvider>
-      </ToastProvider>
-    </I18nProvider>
+    <ErrorBoundary>
+      <I18nProvider>
+        <ToastProvider>
+          <CommunityProvider>
+            <SessionAssetsProvider>
+              <AppShell />
+            </SessionAssetsProvider>
+          </CommunityProvider>
+        </ToastProvider>
+      </I18nProvider>
+    </ErrorBoundary>
   );
 }

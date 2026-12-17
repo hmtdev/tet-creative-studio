@@ -1,16 +1,18 @@
-import { Menu, X } from 'lucide-react';
+import { Menu, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
+import { useCommunity } from '../../app/providers/CommunityProvider';
 import { useI18n } from '../../app/providers/I18nProvider';
 import type { AppRoute } from '../../app/routes';
 import { STUDIO_IMAGES } from '../../data/assets';
 
 interface HeaderProps {
-  currentPage: 'home' | 'templates' | 'about';
+  currentPage: 'home' | 'templates' | 'community' | 'ai-request' | 'about' | 'admin';
   onNavigate: (route: AppRoute) => void;
 }
 
 export function Header({ currentPage, onNavigate }: HeaderProps) {
   const { t, lang, setLang } = useI18n();
+  const { isAdmin } = useCommunity();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const go = (route: AppRoute) => {
@@ -20,7 +22,7 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#F0E0CE] bg-[#FFFBF4]/95 backdrop-blur-xs">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:gap-8 lg:px-8">
         {/* Zone 1: Single-line brand wordmark with Tet 2027 goat icon */}
         <a
           href="#/"
@@ -44,12 +46,18 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
         {/* Zone 2: Clean single-line text nav links */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-7 text-sm font-medium md:flex"
+          className="hidden items-center gap-4 text-[13px] font-medium md:flex lg:gap-7 lg:text-sm"
         >
           {(
             [
               { page: 'home', label: t.nav.home, href: '#/' },
               { page: 'templates', label: t.nav.templates, href: '#/templates' },
+              { page: 'community', label: 'Community', href: '#/community' },
+              {
+                page: 'ai-request',
+                label: lang === 'vi' ? 'Tạo bằng AI' : 'AI Studio',
+                href: '#/ai-studio',
+              },
               { page: 'about', label: t.nav.about, href: '#/about' },
             ] as const
           ).map((item) => {
@@ -72,6 +80,23 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
               </a>
             );
           })}
+          {isAdmin && (
+            <a
+              href="#/admin"
+              onClick={(e) => {
+                e.preventDefault();
+                go({ page: 'admin' });
+              }}
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap transition-colors ${
+                currentPage === 'admin'
+                  ? 'text-[#9F1D25] underline decoration-[#D92D32] decoration-2 underline-offset-8'
+                  : 'text-[#665E57] hover:text-[#252525]'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {lang === 'vi' ? 'Quản trị' : 'Admin'}
+            </a>
+          )}
         </nav>
 
         {/* Zone 3: Language switch */}
@@ -140,6 +165,24 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
             </button>
             <button
               type="button"
+              onClick={() => go({ page: 'community' })}
+              className={`rounded-lg px-3 py-2.5 text-left ${
+                currentPage === 'community' ? 'bg-[#FFF9F0] text-[#9F1D25]' : 'text-[#252525]'
+              }`}
+            >
+              Community
+            </button>
+            <button
+              type="button"
+              onClick={() => go({ page: 'ai-request' })}
+              className={`rounded-lg px-3 py-2.5 text-left ${
+                currentPage === 'ai-request' ? 'bg-[#FFF9F0] text-[#9F1D25]' : 'text-[#252525]'
+              }`}
+            >
+              {lang === 'vi' ? 'Tạo bằng AI' : 'AI Studio'}
+            </button>
+            <button
+              type="button"
               onClick={() => go({ page: 'about' })}
               className={`rounded-lg px-3 py-2.5 text-left ${
                 currentPage === 'about' ? 'bg-[#FFF9F0] text-[#9F1D25]' : 'text-[#252525]'
@@ -147,6 +190,18 @@ export function Header({ currentPage, onNavigate }: HeaderProps) {
             >
               {t.nav.about}
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => go({ page: 'admin' })}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-left ${
+                  currentPage === 'admin' ? 'bg-[#FFF9F0] text-[#9F1D25]' : 'text-[#252525]'
+                }`}
+              >
+                <ShieldCheck className="h-4 w-4" />
+                {lang === 'vi' ? 'Quản trị' : 'Admin'}
+              </button>
+            )}
           </nav>
         </div>
       )}

@@ -1,30 +1,39 @@
 import {
   Flower2,
+  Globe,
   LayoutTemplate,
+  Loader2,
   Palette,
   QrCode,
   Scissors,
+  Search,
   SlidersHorizontal,
   Smile,
   Trash2,
   Type,
   Upload,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useCommunity } from '../../app/providers/CommunityProvider';
 import { useI18n } from '../../app/providers/I18nProvider';
 import { useSessionAssets } from '../../app/providers/SessionAssetsProvider';
 import {
-  GRADIENT_BACKGROUNDS,
-  SOLID_BACKGROUNDS,
-  TEXT_PHRASE_PRESETS,
-} from '../../data/backgrounds';
-import { svgToDataUrl, TET_DECORATIONS } from '../../data/decorations/tetDecorations';
-import { TET_STICKERS } from '../../data/stickers/tetStickers';
-import { ALL_TEMPLATES, getTemplatesByCategory } from '../../data/templates';
+  catalogColorToBackground,
+  catalogColorToCss,
+} from '../../core/firebase/catalogService';
+import {
+  lookupStickerCode,
+  type ModerationStatus,
+  type PublicStickerRecord,
+} from '../../core/firebase/communityService';
+import { isValidStickerCode, normalizeStickerCode } from '../../core/firebase/sanitize';
+import { TEXT_PHRASE_PRESETS } from '../../data/backgrounds';
+import { getVectorAssetSrc } from '../../data/decorations/tetDecorations';
 import type {
   EditorTab,
   PersonEntry,
   QrMeta,
+  SessionSticker,
   TemplateBackground,
   TetTemplate,
   ToolCategory,
@@ -63,6 +72,7 @@ interface LeftSidebarProps {
   currentQrMeta: QrMeta | null;
   onApplyQr: (meta: QrMeta) => Promise<void>;
   onOpenStickerStudio: (src?: string, name?: string) => void;
+  onPublishSticker: (sticker: SessionSticker) => void;
   // Role text values for quick tool panels
   roleValues: {
     title: string;
@@ -101,12 +111,123 @@ export const EDITOR_TABS: Array<{ id: EditorTab; icon: typeof LayoutTemplate }> 
 
 export function LeftSidebar(props: LeftSidebarProps) {
   const { t, lang } = useI18n();
-  const { stickers, removeSticker } = useSessionAssets();
+  const { stickers, removeSticker, deviceProfile } = useSessionAssets();
+  const {
+    allTemplates,
+    approvedStickers,
+    loadingCommunity,
+    fetchStickerByCode,
+    catalogStickers,
+    catalogDecorations,
+    solidBackgroundColors,
+    gradientBackgroundColors,
+  } = useCommunity();
   const [tplScope, setTplScope] = useState<'current' | 'all'>('current');
   const [customBg, setCustomBg] = useState('#D92D32');
+  const [stickerQuery, setStickerQuery] = useState('');
+  const [codeLookup, setCodeLookup] = useState<{
+    loading: boolean;
+    message: string | null;
+    tone?: 'ok' | 'warn' | 'err';
+    fetched?: PublicStickerRecord | null;
+  }>({ loading: false, message: null });
 
-  const templates =
-    tplScope === 'current' ? getTemplatesByCategory(props.tool) : ALL_TEMPLATES;
+  const templates = useMemo(
+    () =>
+      tplScope === 'current'
+        ? allTemplates.filter((tpl) => tpl.category === props.tool)
+        : allTemplates,
+    [allTemplates, props.tool, tplScope]
+  );
+
+  const filteredCommunityStickers = useMemo(() => {
+    const q = stickerQuery.trim().toLowerCase();
+    const norm = normalizeStickerCode(stickerQuery);
+    const base =
+      codeLookup.fetched && !approvedStickers.some((s) => s.code === codeLookup.fetched?.code)
+        ? [codeLookup.fetched, ...approvedStickers]
+        : approvedStickers;
+    if (!q) return base;
+    return base.filter(
+      (s) =>
+        s.code.toLowerCase().includes(q) ||
+        (norm && s.code.includes(norm)) ||
+        s.name.toLowerCase().includes(q) ||
+        s.authorName.toLowerCase().includes(q)
+    );
+  }, [approvedStickers, codeLookup.fetched, stickerQuery]);
+
+  const handleLookupStickerCode = async (overrideCode?: string) => {
+    const norm = normalizeStickerCode(overrideCode ?? stickerQuery);
+    if (!norm) {
+      setCodeLookup({ loading: false, message: null });
+      return;
+    }
+    if (!isValidStickerCode(norm)) {
+      setCodeLookup({
+        loading: false,
+        tone: 'warn',
+        message:
+          lang === 'vi'
+            ? 'Nhập mã dạng name-1111 để tra cứu trạng thái duyệt.'
+            : 'Enter a code like name-1111 to check review status.',
+      });
+      return;
+    }
+    setCodeLookup({ loading: true, message: null });
+    try {
+      const statusRes = await lookupStickerCode(norm);
+      if (!statusRes.exists) {
+        setCodeLookup({
+          loading: false,
+          tone: 'warn',
+          message:
+            lang === 'vi'
+              ? `Không tìm thấy mã "${norm}".`
+              : `No sticker found for "${norm}".`,
+        });
+        return;
+      }
+      const st: ModerationStatus = statusRes.status ?? 'pending';
+      if (st === 'approved') {
+        const fetched = await fetchStickerByCode(norm);
+        setCodeLookup({
+          loading: false,
+          tone: 'ok',
+          fetched,
+          message:
+            lang === 'vi'
+              ? `Mã "${norm}" đã được duyệt — nhấn vào hình để chèn.`
+              : `Code "${norm}" is approved — click to insert.`,
+        });
+      } else if (st === 'rejected') {
+        setCodeLookup({
+          loading: false,
+          tone: 'err',
+          message:
+            lang === 'vi'
+              ? `Mã "${norm}" đã bị từ chối hoặc đang tạm ẩn.`
+              : `Code "${norm}" was rejected or hidden.`,
+        });
+      } else {
+        setCodeLookup({
+          loading: false,
+          tone: 'warn',
+          message:
+            lang === 'vi'
+              ? `Mã "${norm}" đang chờ Admin kiểm duyệt.`
+              : `Code "${norm}" is pending admin review.`,
+        });
+      }
+    } catch {
+      setCodeLookup({
+        loading: false,
+        tone: 'err',
+        message:
+          lang === 'vi' ? 'Không thể tra cứu mã lúc này.' : 'Could not look up code right now.',
+      });
+    }
+  };
 
   const renderQuickPanel = () => {
     if (props.tool === 'people-counter') {
@@ -281,6 +402,15 @@ export function LeftSidebar(props: LeftSidebarProps) {
                       </button>
                       <button
                         type="button"
+                        onClick={() => props.onPublishSticker(stk)}
+                        title={lang === 'vi' ? 'Gửi lên công khai' : 'Submit public'}
+                        aria-label={lang === 'vi' ? 'Gửi lên công khai' : 'Submit public'}
+                        className="absolute left-0.5 top-0.5 rounded bg-white/95 p-0.5 text-[#9F1D25] shadow-2xs transition-colors hover:bg-[#FFF4E8] cursor-pointer"
+                      >
+                        <Globe className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => removeSticker(stk.id)}
                         aria-label="Delete"
                         className="absolute right-0.5 top-0.5 rounded bg-white/90 p-0.5 text-[#665E57] opacity-0 transition-opacity hover:text-[#D92D32] group-hover:opacity-100 cursor-pointer"
@@ -293,10 +423,128 @@ export function LeftSidebar(props: LeftSidebarProps) {
               </div>
             )}
 
+            {/* Community approved stickers + exact code lookup */}
+            <div className="space-y-2 border-t border-[#EAE0D2] pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold text-[#252525]">
+                  {lang === 'vi' ? 'Sticker cộng đồng' : 'Community stickers'}
+                </h4>
+                <span className="text-[10px] tabular-nums text-[#665E57]">
+                  {approvedStickers.length}
+                </span>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleLookupStickerCode();
+                }}
+                className="flex gap-1"
+              >
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#665E57]" />
+                  <input
+                    type="text"
+                    value={stickerQuery}
+                    onChange={(e) => {
+                      setStickerQuery(e.target.value);
+                      if (!e.target.value.trim()) {
+                        setCodeLookup({ loading: false, message: null });
+                      }
+                    }}
+                    placeholder={
+                      lang === 'vi' ? 'Tìm mã (vd: name-1111)...' : 'Search code (name-1111)...'
+                    }
+                    className="h-8 w-full rounded-lg border border-[#EAE0D2] bg-white pl-7 pr-2 text-xs text-[#252525] placeholder:text-[#8E847A] focus:border-[#D92D32] focus:outline-none"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="outline"
+                  disabled={codeLookup.loading || !stickerQuery.trim()}
+                  className="h-8 px-2 text-[11px]"
+                >
+                  {codeLookup.loading ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : lang === 'vi' ? (
+                    'Tra'
+                  ) : (
+                    'Find'
+                  )}
+                </Button>
+              </form>
+              {deviceProfile.submittedStickers.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[#665E57]">
+                  <span>{lang === 'vi' ? 'Đã gửi:' : 'Yours:'}</span>
+                  {deviceProfile.submittedStickers.slice(0, 4).map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      onClick={() => {
+                        setStickerQuery(item.code);
+                        void handleLookupStickerCode(item.code);
+                      }}
+                      className="font-mono text-[#9F1D25] underline-offset-2 hover:underline cursor-pointer"
+                    >
+                      {item.code}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {codeLookup.message && (
+                <p
+                  className={`text-[11px] leading-snug ${
+                    codeLookup.tone === 'ok'
+                      ? 'text-emerald-700'
+                      : codeLookup.tone === 'err'
+                        ? 'text-[#D92D32]'
+                        : 'text-amber-700'
+                  }`}
+                >
+                  {codeLookup.message}
+                </p>
+              )}
+              {loadingCommunity && approvedStickers.length === 0 ? (
+                <p className="text-[11px] text-[#665E57]">
+                  {lang === 'vi' ? 'Đang tải...' : 'Loading...'}
+                </p>
+              ) : filteredCommunityStickers.length === 0 ? (
+                <p className="text-[11px] leading-relaxed text-[#665E57]">
+                  {lang === 'vi'
+                    ? 'Chưa có sticker cộng đồng phù hợp. Bạn có thể tạo sticker rồi bấm biểu tượng gửi công khai.'
+                    : 'No matching community stickers yet. Create one and submit it publicly.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {filteredCommunityStickers.map((stk) => (
+                    <button
+                      key={stk.code}
+                      type="button"
+                      onClick={() => props.onAddStickerImage(stk.imageDataUrl, stk.name)}
+                      title={`${stk.name} (${stk.code})`}
+                      className="group overflow-hidden rounded-lg border border-[#EAE0D2] bg-white text-left transition-colors hover:border-[#D92D32] cursor-pointer"
+                    >
+                      <span className="checkerboard-bg flex aspect-square w-full items-center justify-center p-1">
+                        <img
+                          src={stk.imageDataUrl}
+                          alt={stk.name}
+                          referrerPolicy="no-referrer"
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </span>
+                      <span className="block truncate border-t border-[#EAE0D2] px-1 py-0.5 text-center font-mono text-[9px] text-[#665E57]">
+                        {stk.code}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2 border-t border-[#EAE0D2] pt-3">
               <h4 className="text-xs font-semibold text-[#252525]">Sticker Tết</h4>
               <div className="grid grid-cols-3 gap-2">
-                {TET_STICKERS.map((asset) => (
+                {catalogStickers.map((asset) => (
                   <button
                     key={asset.id}
                     type="button"
@@ -305,8 +553,9 @@ export function LeftSidebar(props: LeftSidebarProps) {
                     className="flex aspect-square items-center justify-center rounded-lg border border-[#EAE0D2] bg-[#FFF9F0] p-2 transition-colors hover:border-[#D92D32] hover:bg-white cursor-pointer"
                   >
                     <img
-                      src={svgToDataUrl(asset.svg)}
+                      src={getVectorAssetSrc(asset)}
                       alt={lang === 'vi' ? asset.name : asset.nameEn}
+                      referrerPolicy="no-referrer"
                       className="max-h-full max-w-full object-contain"
                     />
                   </button>
@@ -421,14 +670,14 @@ export function LeftSidebar(props: LeftSidebarProps) {
             <div className="space-y-2">
               <h4 className="text-xs font-semibold text-[#252525]">{t.editor.bgPanel.solids}</h4>
               <div className="grid grid-cols-5 gap-2">
-                {SOLID_BACKGROUNDS.map((bg) => (
+                {solidBackgroundColors.map((bg) => (
                   <button
                     key={bg.id}
                     type="button"
-                    title={bg.label}
-                    onClick={() => props.onSetBackground(bg.value)}
+                    title={`${lang === 'vi' ? bg.name : bg.nameEn} (${bg.hex})`}
+                    onClick={() => props.onSetBackground(catalogColorToBackground(bg))}
                     className="aspect-square rounded-lg border border-[#D7CBB9] transition-transform hover:scale-105 cursor-pointer"
-                    style={{ backgroundColor: bg.value as string }}
+                    style={{ backgroundColor: bg.hex }}
                   />
                 ))}
               </div>
@@ -439,25 +688,19 @@ export function LeftSidebar(props: LeftSidebarProps) {
                 {t.editor.bgPanel.gradients}
               </h4>
               <div className="grid grid-cols-2 gap-2">
-                {GRADIENT_BACKGROUNDS.map((bg) => {
-                  const g = bg.value as Exclude<TemplateBackground, string>;
-                  const css = `linear-gradient(${g.angle}deg, ${g.stops
-                    .map((s) => `${s.color} ${Math.round(s.offset * 100)}%`)
-                    .join(', ')})`;
-                  return (
-                    <button
-                      key={bg.id}
-                      type="button"
-                      onClick={() => props.onSetBackground(bg.value)}
-                      className="overflow-hidden rounded-lg border border-[#EAE0D2] text-left cursor-pointer"
-                    >
-                      <div className="h-12 w-full" style={{ background: css }} />
-                      <span className="block bg-white px-2 py-1 text-[11px] text-[#252525]">
-                        {bg.label}
-                      </span>
-                    </button>
-                  );
-                })}
+                {gradientBackgroundColors.map((bg) => (
+                  <button
+                    key={bg.id}
+                    type="button"
+                    onClick={() => props.onSetBackground(catalogColorToBackground(bg))}
+                    className="overflow-hidden rounded-lg border border-[#EAE0D2] text-left cursor-pointer"
+                  >
+                    <div className="h-12 w-full" style={{ background: catalogColorToCss(bg) }} />
+                    <span className="block truncate bg-white px-2 py-1 text-[11px] text-[#252525]">
+                      {lang === 'vi' ? bg.name : bg.nameEn}
+                    </span>
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -481,7 +724,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
       case 'decorations':
         return (
           <div className="grid grid-cols-2 gap-2">
-            {TET_DECORATIONS.map((asset) => (
+            {catalogDecorations.map((asset) => (
               <button
                 key={asset.id}
                 type="button"
@@ -490,8 +733,9 @@ export function LeftSidebar(props: LeftSidebarProps) {
               >
                 <div className="flex h-16 w-full items-center justify-center">
                   <img
-                    src={svgToDataUrl(asset.svg)}
+                    src={getVectorAssetSrc(asset)}
                     alt={lang === 'vi' ? asset.name : asset.nameEn}
+                    referrerPolicy="no-referrer"
                     className="max-h-full max-w-full object-contain"
                   />
                 </div>

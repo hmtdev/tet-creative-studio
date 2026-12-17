@@ -1,0 +1,894 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSignedIn() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedSignedIn() && (
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'huynhtoan30@gmail.com'
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 4 &&
+        id.size() <= 64 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUid(uid) {
+      return uid is string &&
+        uid.size() >= 1 &&
+        uid.size() <= 128 &&
+        uid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Normalized sticker code, e.g. "name-1111" or "meo-tet-2027"
+    function isValidStickerCode(code) {
+      return code is string &&
+        code.size() >= 4 &&
+        code.size() <= 40 &&
+        code.matches('^[a-z0-9]{2,24}(-[a-z0-9]{1,12})+$');
+    }
+
+    function isValidStatus(status) {
+      return status is string &&
+        status in ['pending', 'approved', 'rejected'];
+    }
+
+    function isValidCategory(cat) {
+      return cat is string &&
+        cat in ['avatar', 'qr-lixi', 'people-counter', 'greeting-card', 'meme'];
+    }
+
+    function isValidStickerImage(val) {
+      return val is string &&
+        val.size() >= 30 &&
+        val.size() <= 450000 &&
+        (
+          val[0:22] == 'data:image/png;base64,' ||
+          val[0:23] == 'data:image/webp;base64,'
+        );
+    }
+
+    function isValidTemplateThumb(val) {
+      return val is string &&
+        val.size() >= 30 &&
+        val.size() <= 200000 &&
+        (
+          val[0:23] == 'data:image/jpeg;base64,' ||
+          val[0:23] == 'data:image/webp;base64,' ||
+          val[0:22] == 'data:image/png;base64,'
+        );
+    }
+
+    function isValidFabricDoc(docData) {
+      return docData is map &&
+        docData.keys().size() <= 32 &&
+        'objects' in docData &&
+        docData.objects is list &&
+        docData.objects.size() <= 120 &&
+        (docData.objects.size() == 0 || docData.objects[0] is map);
+    }
+
+    function isValidRequestId(id) {
+      return id is string &&
+        id.size() >= 14 &&
+        id.size() <= 28 &&
+        id.matches('^req-[a-z0-9]{10,24}$');
+    }
+
+    function isValidAnonymousId(id) {
+      return id is string &&
+        id.size() >= 13 &&
+        id.size() <= 69 &&
+        id.matches('^anon-[a-z0-9\\-]{8,64}$');
+    }
+
+    function isValidAiRequestStatusValue(status) {
+      return status is string &&
+        status in ['pending', 'in_progress', 'completed', 'rejected'];
+    }
+
+    function isValidAiRequestKind(kind) {
+      return kind is string &&
+        kind in ['template', 'sticker'];
+    }
+
+    function isValidAspectRatio(ratio) {
+      return ratio is string &&
+        ratio in ['1:1', '4:5', '3:4', '9:16', '4:3', '16:9'];
+    }
+
+    function isValidRefImage(val) {
+      return val is string &&
+        val.size() >= 30 &&
+        val.size() <= 230000 &&
+        (
+          val[0:23] == 'data:image/jpeg;base64,' ||
+          val[0:23] == 'data:image/webp;base64,' ||
+          val[0:22] == 'data:image/png;base64,'
+        );
+    }
+
+    function isValidStyleList(styles) {
+      return styles is list &&
+        styles.size() <= 4 &&
+        (styles.size() < 1 || (styles[0] is string && styles[0].size() >= 1 && styles[0].size() <= 40)) &&
+        (styles.size() < 2 || (styles[1] is string && styles[1].size() >= 1 && styles[1].size() <= 40)) &&
+        (styles.size() < 3 || (styles[2] is string && styles[2].size() >= 1 && styles[2].size() <= 40)) &&
+        (styles.size() < 4 || (styles[3] is string && styles[3].size() >= 1 && styles[3].size() <= 40));
+    }
+
+    function isValidRefImageList(images) {
+      return images is list &&
+        images.size() <= 2 &&
+        (images.size() < 1 || isValidRefImage(images[0])) &&
+        (images.size() < 2 || isValidRefImage(images[1]));
+    }
+
+    function isValidSubmitter(submittedBy) {
+      return submittedBy is string &&
+        submittedBy.size() >= 1 &&
+        submittedBy.size() <= 128 &&
+        submittedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        (
+          (isSignedIn() && submittedBy == request.auth.uid) ||
+          (!isSignedIn() && submittedBy == 'guest')
+        );
+    }
+
+    function isValidHexColor(val) {
+      return val is string &&
+        val.size() == 7 &&
+        val.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidColorScopes(scopes) {
+      return scopes is list &&
+        scopes.size() >= 1 &&
+        scopes.size() <= 3 &&
+        scopes.hasOnly(['background', 'swatch', 'qr-border']);
+    }
+
+    function isValidGradientStop(stop) {
+      return stop is map &&
+        stop.keys().hasAll(['offset', 'color']) &&
+        stop.keys().hasOnly(['offset', 'color']) &&
+        stop.offset is number &&
+        stop.offset >= 0 &&
+        stop.offset <= 1 &&
+        isValidHexColor(stop.color);
+    }
+
+    function isValidGradientStops(stops) {
+      return stops is list &&
+        stops.size() >= 2 &&
+        stops.size() <= 4 &&
+        isValidGradientStop(stops[0]) &&
+        isValidGradientStop(stops[1]) &&
+        (stops.size() < 3 || isValidGradientStop(stops[2])) &&
+        (stops.size() < 4 || isValidGradientStop(stops[3]));
+    }
+
+    function isValidAssetGroup(group) {
+      return group is string &&
+        group in ['flower', 'food', 'luck', 'calligraphy', 'frame', 'corner', 'badge', 'meme'];
+    }
+
+    function isValidCatalogSvg(val) {
+      return val is string &&
+        val.size() >= 20 &&
+        val.size() <= 60000 &&
+        val[0:4] == '<svg' &&
+        !val.matches('(?is).*<\\s*(script|foreignObject|iframe|object|embed|style).*') &&
+        !val.matches('(?is).*javascript:.*');
+    }
+
+    // --- Validation Blueprints (called on both create and update) ---
+    function isValidStickerCodeDoc(data) {
+      return data is map &&
+        data.keys().hasAll(['status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['status', 'createdAt', 'updatedAt']) &&
+        isValidStatus(data.status) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSticker(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'code',
+          'name',
+          'imageDataUrl',
+          'width',
+          'height',
+          'hasTransparentBg',
+          'authorName',
+          'status',
+          'submittedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code',
+          'name',
+          'imageDataUrl',
+          'width',
+          'height',
+          'hasTransparentBg',
+          'authorName',
+          'status',
+          'rejectionReason',
+          'submittedBy',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidStickerCode(data.code) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        isValidStickerImage(data.imageDataUrl) &&
+        data.width is number && data.width >= 16 && data.width <= 1024 &&
+        data.height is number && data.height >= 16 && data.height <= 1024 &&
+        data.hasTransparentBg is bool &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40 &&
+        isValidStatus(data.status) &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 200)) &&
+        data.submittedBy is string && data.submittedBy.size() >= 1 && data.submittedBy.size() <= 128 && data.submittedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicTemplate(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'name',
+          'nameEn',
+          'category',
+          'canvasWidth',
+          'canvasHeight',
+          'thumbnailDataUrl',
+          'fabricDoc',
+          'source',
+          'authorName',
+          'status',
+          'featured',
+          'trending',
+          'submittedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'name',
+          'nameEn',
+          'category',
+          'canvasWidth',
+          'canvasHeight',
+          'thumbnailDataUrl',
+          'fabricDoc',
+          'source',
+          'authorName',
+          'status',
+          'featured',
+          'trending',
+          'rejectionReason',
+          'submittedBy',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 80 &&
+        isValidCategory(data.category) &&
+        data.canvasWidth is number && data.canvasWidth >= 200 && data.canvasWidth <= 4096 &&
+        data.canvasHeight is number && data.canvasHeight >= 200 && data.canvasHeight <= 4096 &&
+        isValidTemplateThumb(data.thumbnailDataUrl) &&
+        isValidFabricDoc(data.fabricDoc) &&
+        data.source is string && data.source in ['community', 'admin'] &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40 &&
+        isValidStatus(data.status) &&
+        data.featured is bool &&
+        data.trending is bool &&
+        (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 200)) &&
+        data.submittedBy is string && data.submittedBy.size() >= 1 && data.submittedBy.size() <= 128 && data.submittedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiRequestStatusDoc(data) {
+      return data is map &&
+        data.keys().hasAll(['status', 'kind', 'title', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'status',
+          'kind',
+          'title',
+          'category',
+          'adminNote',
+          'resultTemplateId',
+          'resultStickerCode',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidAiRequestStatusValue(data.status) &&
+        isValidAiRequestKind(data.kind) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        (!('category' in data) || isValidCategory(data.category)) &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+        (!('resultTemplateId' in data) || (data.resultTemplateId is string && (data.resultTemplateId == '' || isValidId(data.resultTemplateId)))) &&
+        (!('resultStickerCode' in data) || (data.resultStickerCode is string && (data.resultStickerCode == '' || isValidStickerCode(data.resultStickerCode)))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiRequest(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'kind',
+          'title',
+          'prompt',
+          'styles',
+          'referenceImages',
+          'authorName',
+          'status',
+          'submittedBy',
+          'deviceId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'kind',
+          'title',
+          'prompt',
+          'category',
+          'aspectRatio',
+          'desiredStickerCode',
+          'styles',
+          'referenceImages',
+          'authorName',
+          'userNote',
+          'status',
+          'adminNote',
+          'resultTemplateId',
+          'resultStickerCode',
+          'submittedBy',
+          'deviceId',
+          'reviewedBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidRequestId(data.id) &&
+        isValidAiRequestKind(data.kind) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.prompt is string && data.prompt.size() >= 5 && data.prompt.size() <= 2500 &&
+        (!('category' in data) || isValidCategory(data.category)) &&
+        (!('aspectRatio' in data) || isValidAspectRatio(data.aspectRatio)) &&
+        (!('desiredStickerCode' in data) || (data.desiredStickerCode is string && (data.desiredStickerCode == '' || isValidStickerCode(data.desiredStickerCode)))) &&
+        isValidStyleList(data.styles) &&
+        isValidRefImageList(data.referenceImages) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40 &&
+        (!('userNote' in data) || (data.userNote is string && data.userNote.size() <= 300)) &&
+        isValidAiRequestStatusValue(data.status) &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+        (!('resultTemplateId' in data) || (data.resultTemplateId is string && (data.resultTemplateId == '' || isValidId(data.resultTemplateId)))) &&
+        (!('resultStickerCode' in data) || (data.resultStickerCode is string && (data.resultStickerCode == '' || isValidStickerCode(data.resultStickerCode)))) &&
+        data.submittedBy is string && data.submittedBy.size() >= 1 && data.submittedBy.size() <= 128 && data.submittedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidAnonymousId(data.deviceId) &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogMeta(data) {
+      return data is map &&
+        data.keys().hasAll(['id', 'colorsSeeded', 'assetsSeeded', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['id', 'colorsSeeded', 'assetsSeeded', 'updatedAt', 'updatedBy']) &&
+        data.id == 'state' &&
+        data.colorsSeeded is bool &&
+        data.assetsSeeded is bool &&
+        data.updatedAt is timestamp &&
+        isValidUid(data.updatedBy);
+    }
+
+    function isValidCatalogColor(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'name',
+          'nameEn',
+          'kind',
+          'scopes',
+          'sortOrder',
+          'active',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'name',
+          'nameEn',
+          'kind',
+          'scopes',
+          'hex',
+          'angle',
+          'stops',
+          'sortOrder',
+          'active',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 60 &&
+        data.kind is string && data.kind in ['solid', 'gradient'] &&
+        isValidColorScopes(data.scopes) &&
+        (
+          (
+            data.kind == 'solid' &&
+            'hex' in data && isValidHexColor(data.hex) &&
+            !('angle' in data) &&
+            !('stops' in data)
+          ) ||
+          (
+            data.kind == 'gradient' &&
+            !('hex' in data) &&
+            'angle' in data && data.angle is number && data.angle >= 0 && data.angle <= 360 &&
+            'stops' in data && isValidGradientStops(data.stops)
+          )
+        ) &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidUid(data.updatedBy);
+    }
+
+    function isValidCatalogAsset(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'kind',
+          'name',
+          'nameEn',
+          'group',
+          'format',
+          'defaultWidth',
+          'defaultHeight',
+          'sortOrder',
+          'active',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'kind',
+          'name',
+          'nameEn',
+          'group',
+          'format',
+          'svg',
+          'imageDataUrl',
+          'defaultWidth',
+          'defaultHeight',
+          'sortOrder',
+          'active',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        isValidId(data.id) &&
+        data.kind is string && data.kind in ['sticker', 'decoration'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 60 &&
+        isValidAssetGroup(data.group) &&
+        data.format is string && data.format in ['svg', 'image'] &&
+        (
+          (
+            data.format == 'svg' &&
+            'svg' in data && isValidCatalogSvg(data.svg) &&
+            !('imageDataUrl' in data)
+          ) ||
+          (
+            data.format == 'image' &&
+            !('svg' in data) &&
+            'imageDataUrl' in data && isValidStickerImage(data.imageDataUrl)
+          )
+        ) &&
+        data.defaultWidth is number && data.defaultWidth >= 16 && data.defaultWidth <= 2048 &&
+        data.defaultHeight is number && data.defaultHeight >= 16 && data.defaultHeight <= 2048 &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidUid(data.updatedBy);
+    }
+
+    // --- /admins/{uid} ---
+    match /admins/{uid} {
+      allow get: if isValidUid(uid) && isVerifiedSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- /stickerCodes/{code} ---
+    // Public exact-code lookup (no list) so users can check uniqueness & moderation status.
+    match /stickerCodes/{code} {
+      allow get: if isValidStickerCode(code);
+      allow list: if isAdmin();
+
+      allow create: if isValidStickerCode(code) &&
+        isValidStickerCodeDoc(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/publicStickers/$(code)) &&
+        (
+          (
+            incoming().status == 'pending' &&
+            getAfter(/databases/$(database)/documents/publicStickers/$(code)).data.status == 'pending'
+          ) ||
+          (
+            isAdmin() &&
+            incoming().status in ['pending', 'approved', 'rejected'] &&
+            getAfter(/databases/$(database)/documents/publicStickers/$(code)).data.status == incoming().status
+          )
+        );
+
+      allow update: if isValidStickerCode(code) &&
+        isValidStickerCodeDoc(incoming()) &&
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidStickerCode(code) && isAdmin();
+    }
+
+    // --- /publicStickers/{code} ---
+    match /publicStickers/{code} {
+      allow get: if isValidStickerCode(code) && (
+        existing().status == 'approved' ||
+        isAdmin()
+      );
+
+      allow list: if existing().status == 'approved' || isAdmin();
+
+      allow create: if isValidStickerCode(code) &&
+        isValidPublicSticker(incoming()) &&
+        incoming().code == code &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isValidSubmitter(incoming().submittedBy) &&
+        existsAfter(/databases/$(database)/documents/stickerCodes/$(code)) &&
+        (
+          (
+            incoming().status == 'pending' &&
+            (!('reviewedBy' in incoming()) || incoming().reviewedBy == '') &&
+            (!('rejectionReason' in incoming()) || incoming().rejectionReason == '')
+          ) ||
+          (
+            isAdmin() &&
+            incoming().status in ['pending', 'approved'] &&
+            (!('rejectionReason' in incoming()) || incoming().rejectionReason == '')
+          )
+        );
+
+      allow update: if isValidStickerCode(code) &&
+        isValidPublicSticker(incoming()) &&
+        isAdmin() &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().submittedBy == existing().submittedBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'authorName',
+          'status',
+          'rejectionReason',
+          'reviewedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidStickerCode(code) && isAdmin();
+    }
+
+    // --- /publicTemplates/{templateId} ---
+    match /publicTemplates/{templateId} {
+      allow get: if isValidId(templateId) && (
+        existing().status == 'approved' ||
+        isAdmin()
+      );
+
+      allow list: if existing().status == 'approved' || isAdmin();
+
+      allow create: if isValidId(templateId) &&
+        isValidPublicTemplate(incoming()) &&
+        incoming().id == templateId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isValidSubmitter(incoming().submittedBy) &&
+        (
+          (
+            incoming().status == 'pending' &&
+            incoming().source == 'community' &&
+            incoming().featured == false &&
+            incoming().trending == false &&
+            (!('reviewedBy' in incoming()) || incoming().reviewedBy == '') &&
+            (!('rejectionReason' in incoming()) || incoming().rejectionReason == '')
+          ) ||
+          (
+            isAdmin() &&
+            incoming().status in ['pending', 'approved'] &&
+            (!('rejectionReason' in incoming()) || incoming().rejectionReason == '')
+          )
+        );
+
+      allow update: if isValidId(templateId) &&
+        isValidPublicTemplate(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().submittedBy == existing().submittedBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'nameEn',
+          'category',
+          'canvasWidth',
+          'canvasHeight',
+          'thumbnailDataUrl',
+          'fabricDoc',
+          'source',
+          'authorName',
+          'status',
+          'featured',
+          'trending',
+          'rejectionReason',
+          'reviewedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    // --- /aiRequestStatus/{requestId} ---
+    // Non-sensitive status lookup by exact unguessable request ID (no public list).
+    match /aiRequestStatus/{requestId} {
+      allow get: if isValidRequestId(requestId);
+      allow list: if isAdmin();
+
+      allow create: if isValidRequestId(requestId) &&
+        isValidAiRequestStatusDoc(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/aiRequests/$(requestId)) &&
+        (
+          (
+            incoming().status == 'pending' &&
+            getAfter(/databases/$(database)/documents/aiRequests/$(requestId)).data.status == 'pending' &&
+            (!('adminNote' in incoming()) || incoming().adminNote == '') &&
+            (!('resultTemplateId' in incoming()) || incoming().resultTemplateId == '') &&
+            (!('resultStickerCode' in incoming()) || incoming().resultStickerCode == '')
+          ) ||
+          (
+            isAdmin() &&
+            isValidAiRequestStatusValue(incoming().status) &&
+            getAfter(/databases/$(database)/documents/aiRequests/$(requestId)).data.status == incoming().status
+          )
+        );
+
+      allow update: if isValidRequestId(requestId) &&
+        isValidAiRequestStatusDoc(incoming()) &&
+        isAdmin() &&
+        incoming().kind == existing().kind &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'title',
+          'category',
+          'adminNote',
+          'resultTemplateId',
+          'resultStickerCode',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidRequestId(requestId) && isAdmin();
+    }
+
+    // --- /aiRequests/{requestId} ---
+    // Private admin-readable queue of user prompts and optional reference images.
+    match /aiRequests/{requestId} {
+      allow get: if isValidRequestId(requestId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidRequestId(requestId) &&
+        isValidAiRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isValidSubmitter(incoming().submittedBy) &&
+        existsAfter(/databases/$(database)/documents/aiRequestStatus/$(requestId)) &&
+        incoming().status == 'pending' &&
+        (!('adminNote' in incoming()) || incoming().adminNote == '') &&
+        (!('resultTemplateId' in incoming()) || incoming().resultTemplateId == '') &&
+        (!('resultStickerCode' in incoming()) || incoming().resultStickerCode == '') &&
+        (!('reviewedBy' in incoming()) || incoming().reviewedBy == '');
+
+      allow update: if isValidRequestId(requestId) &&
+        isValidAiRequest(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().kind == existing().kind &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().submittedBy == existing().submittedBy &&
+        incoming().deviceId == existing().deviceId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNote',
+          'resultTemplateId',
+          'resultStickerCode',
+          'reviewedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidRequestId(requestId) && isAdmin();
+    }
+
+    // --- /catalogMeta/{metaId} ---
+    // Singleton sentinel ('state') tracking whether default catalog items were seeded.
+    match /catalogMeta/{metaId} {
+      allow get: if isValidId(metaId) && metaId == 'state';
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(metaId) &&
+        metaId == 'state' &&
+        isValidCatalogMeta(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(metaId) &&
+        metaId == 'state' &&
+        isValidCatalogMeta(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'colorsSeeded',
+          'assetsSeeded',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        isAdmin();
+
+      allow delete: if false;
+    }
+
+    // --- /catalogColors/{colorId} ---
+    // Admin-managed solid colors, swatches, QR borders, and background gradients.
+    match /catalogColors/{colorId} {
+      allow get: if isValidId(colorId) && (
+        existing().active == true ||
+        isAdmin()
+      );
+
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(colorId) &&
+        isValidCatalogColor(incoming()) &&
+        incoming().id == colorId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(colorId) &&
+        isValidCatalogColor(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'nameEn',
+          'kind',
+          'scopes',
+          'hex',
+          'angle',
+          'stops',
+          'sortOrder',
+          'active',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(colorId) && isAdmin();
+    }
+
+    // --- /catalogAssets/{assetId} ---
+    // Admin-managed stickers and decorations (sanitized SVG or PNG/WebP).
+    match /catalogAssets/{assetId} {
+      allow get: if isValidId(assetId) && (
+        existing().active == true ||
+        isAdmin()
+      );
+
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(assetId) &&
+        isValidCatalogAsset(incoming()) &&
+        incoming().id == assetId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        isAdmin();
+
+      allow update: if isSignedIn() &&
+        isValidId(assetId) &&
+        isValidCatalogAsset(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'kind',
+          'name',
+          'nameEn',
+          'group',
+          'format',
+          'svg',
+          'imageDataUrl',
+          'defaultWidth',
+          'defaultHeight',
+          'sortOrder',
+          'active',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(assetId) && isAdmin();
+    }
+  }
+}

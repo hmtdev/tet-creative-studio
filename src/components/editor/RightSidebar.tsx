@@ -16,6 +16,7 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react';
+import { useCommunity } from '../../app/providers/CommunityProvider';
 import { useI18n } from '../../app/providers/I18nProvider';
 import { formatAspectRatio } from '../../data/canvasSizes';
 import {
@@ -47,7 +48,7 @@ interface RightSidebarProps {
   embedded?: boolean;
 }
 
-const SWATCHES = ['#252525', '#FFFFFF', '#FFF9F0', '#D92D32', '#9F1D25', '#E7B84B', '#174A43', '#F6829B'];
+
 
 export function RightSidebar({
   selected,
@@ -66,7 +67,8 @@ export function RightSidebar({
   onDeleteLayer,
   embedded,
 }: RightSidebarProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { swatchColors } = useCommunity();
   const r = t.editor.right;
 
   const content = (
@@ -291,13 +293,14 @@ export function RightSidebar({
                     />
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {SWATCHES.map((hex) => (
+                    {swatchColors.map((swatch) => (
                       <button
-                        key={hex}
+                        key={swatch.id}
                         type="button"
-                        onClick={() => onUpdate({ fill: hex })}
+                        title={`${lang === 'vi' ? swatch.name : swatch.nameEn} (${swatch.hex})`}
+                        onClick={() => onUpdate({ fill: swatch.hex })}
                         className="h-5 w-5 rounded-full border border-[#D4C7B5] cursor-pointer"
-                        style={{ backgroundColor: hex }}
+                        style={{ backgroundColor: swatch.hex }}
                       />
                     ))}
                   </div>
@@ -342,13 +345,14 @@ export function RightSidebar({
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {SWATCHES.map((hex) => (
+                  {swatchColors.map((swatch) => (
                     <button
-                      key={hex}
+                      key={swatch.id}
                       type="button"
-                      onClick={() => onUpdate({ fill: hex })}
+                      title={`${lang === 'vi' ? swatch.name : swatch.nameEn} (${swatch.hex})`}
+                      onClick={() => onUpdate({ fill: swatch.hex })}
                       className="h-6 w-6 rounded-full border border-[#D4C7B5] cursor-pointer"
-                      style={{ backgroundColor: hex }}
+                      style={{ backgroundColor: swatch.hex }}
                     />
                   ))}
                 </div>

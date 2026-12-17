@@ -1,19 +1,30 @@
 import {
+  Check,
+  Copy,
+  Eye,
   Loader2,
   Maximize2,
   Minus,
   Plus,
   Sliders,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCommunity } from '../../app/providers/CommunityProvider';
 import { useI18n } from '../../app/providers/I18nProvider';
 import { useSessionAssets } from '../../app/providers/SessionAssetsProvider';
 import { useToast } from '../../app/providers/ToastProvider';
 import type { ResizeMode } from '../../core/canvas/CanvasController';
 import type { ExportOptions } from '../../core/export-engine/exportEngine';
+import {
+  getAiRequestByIdAdmin,
+  updateAiRequestAdmin,
+  type AiRequestRecord,
+} from '../../core/firebase/aiRequestService';
+import type { ModerationStatus } from '../../core/firebase/communityService';
 import { fileToDataUrl, triggerDownload } from '../../core/image-processing/imageUtils';
-import { getProject } from '../../core/storage/projectStorage';
+import { getAiTemplateRecord, getProject } from '../../core/storage/projectStorage';
 import { formatAspectRatio } from '../../data/canvasSizes';
 import { getDefaultTemplateForTool, getTemplateById } from '../../data/templates';
 import { useEditor } from '../../hooks/useEditor';
@@ -26,9 +37,15 @@ import type {
   ToolCategory,
 } from '../../types';
 import { createId } from '../../utils/id';
+import {
+  PublishStickerModal,
+  type StickerDraftForPublish,
+} from '../community/PublishStickerModal';
+import { PublishTemplateModal } from '../community/PublishTemplateModal';
 import { ExportModal } from '../export/ExportModal';
 import { StickerStudioModal } from '../sticker/StickerStudioModal';
 import { Button } from '../ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { CanvasSizeModal } from './CanvasSizeModal';
 import { EDITOR_TABS, LeftSidebar } from './LeftSidebar';
 import { PreviewModal } from './PreviewModal';
@@ -39,16 +56,21 @@ interface EditorWorkspaceProps {
   tool: ToolCategory;
   initialTemplateId?: string | null;
   initialProjectId?: string | null;
+  initialRequestId?: string | null;
   onNavigateHome: () => void;
+  onNavigateAdmin?: () => void;
 }
 
 export function EditorWorkspace({
   tool,
   initialTemplateId,
   initialProjectId,
+  initialRequestId,
   onNavigateHome,
+  onNavigateAdmin,
 }: EditorWorkspaceProps) {
   const { t, lang } = useI18n();
+  const { isAdmin, authReady, findTemplateById } = useCommunity();
   const { upsertProject } = useSessionAssets();
   const { notify } = useToast();
 
@@ -71,6 +93,25 @@ export function EditorWorkspace({
   const [stickerInitialName, setStickerInitialName] = useState<string>('');
   const [sizeModalOpen, setSizeModalOpen] = useState(false);
   const [activeSizePresetId, setActiveSizePresetId] = useState<string | null>(null);
+  const [publishStickerDraft, setPublishStickerDraft] = useState<StickerDraftForPublish | null>(
+    null
+  );
+  const [publishStickerOpen, setPublishStickerOpen] = useState(false);
+  const [publishTemplateOpen, setPublishTemplateOpen] = useState(false);
+  const [publishTemplateThumb, setPublishTemplateThumb] = useState<string | null>(null);
+  const [activeTemplateMeta, setActiveTemplateMeta] = useState<{
+    id?: string;
+    isCloud?: boolean;
+    nameEn?: string;
+    authorName?: string;
+    source?: 'community' | 'admin';
+    status?: ModerationStatus;
+    featured?: boolean;
+    trending?: boolean;
+  }>({});
+  const [fulfillRequest, setFulfillRequest] = useState<AiRequestRecord | null>(null);
+  const [requestDetailOpen, setRequestDetailOpen] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   // Responsive mobile sheet
   const [mobileSheet, setMobileSheet] = useState<'none' | 'left' | 'right'>('none');
@@ -144,9 +185,16 @@ export function EditorWorkspace({
     }
   };
 
-  // Load initial project or template once canvas is ready
+  const needsRemoteTemplateAuth = Boolean(
+    initialTemplateId &&
+      !initialTemplateId.startsWith('ai-tpl-') &&
+      !getTemplateById(initialTemplateId)
+  );
+
+  // Load initial project or template once canvas (and auth if fetching a remote template) is ready
   useEffect(() => {
     if (!ready) return;
+    if (needsRemoteTemplateAuth && !authReady) return;
     const ctrl = getController();
     if (!ctrl) return;
     let cancelled = false;
@@ -161,6 +209,7 @@ export function EditorWorkspace({
             setProjectId(saved.id);
             setTemplateId(saved.templateId);
             setDesignName(saved.name);
+            setActiveTemplateMeta({});
             await ctrl.loadProjectJson(saved.fabricJson, saved.canvasWidth, saved.canvasHeight);
             syncRoleMirrors();
             fitCanvas();
@@ -168,13 +217,43 @@ export function EditorWorkspace({
           }
         }
 
-        const tpl =
-          (initialTemplateId ? getTemplateById(initialTemplateId) : undefined) ??
-          getDefaultTemplateForTool(tool);
+        let foundTpl: TetTemplate | undefined;
+        if (initialTemplateId?.startsWith('ai-tpl-')) {
+          const localAi = await getAiTemplateRecord(initialTemplateId);
+          foundTpl = localAi?.template;
+        } else if (initialTemplateId) {
+          foundTpl = await findTemplateById(initialTemplateId);
+        }
+        if (initialTemplateId && !foundTpl && !cancelled) {
+          notify(
+            lang === 'vi'
+              ? 'Không tìm thấy mẫu yêu cầu (có thể chưa được duyệt hoặc đã xóa). Đã mở mẫu mặc định.'
+              : 'Requested template was not found. Loaded the default template instead.',
+            'info'
+          );
+        }
+        const tpl = foundTpl ?? getDefaultTemplateForTool(tool);
 
         if (cancelled) return;
         setTemplateId(tpl.id);
         setDesignName(lang === 'vi' ? tpl.name : tpl.nameEn);
+        const isCloud =
+          !tpl.id.startsWith('ai-tpl-') &&
+          (tpl.source === 'community' || tpl.source === 'admin');
+        setActiveTemplateMeta(
+          isCloud
+            ? {
+                id: tpl.id,
+                isCloud: true,
+                nameEn: tpl.nameEn,
+                authorName: tpl.authorName,
+                source: tpl.source as 'community' | 'admin',
+                status: tpl.status,
+                featured: Boolean(tpl.featured),
+                trending: Boolean(tpl.trending),
+              }
+            : {}
+        );
         await ctrl.loadTemplate(tpl);
         if (!cancelled) {
           syncRoleMirrors();
@@ -190,7 +269,36 @@ export function EditorWorkspace({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tool, initialTemplateId, initialProjectId]);
+  }, [ready, authReady, needsRemoteTemplateAuth, tool, initialTemplateId, initialProjectId]);
+
+  const appliedRequestTitleRef = useRef<string | null>(null);
+
+  // Load AI request context when Admin opens Editor from "Yêu cầu AI"
+  useEffect(() => {
+    if (!initialRequestId) {
+      setFulfillRequest(null);
+      appliedRequestTitleRef.current = null;
+      return;
+    }
+    if (!authReady || !isAdmin) return;
+    let active = true;
+    void getAiRequestByIdAdmin(initialRequestId)
+      .then((rec) => {
+        if (!active || !rec) return;
+        setFulfillRequest(rec);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authReady, isAdmin, initialRequestId]);
+
+  useEffect(() => {
+    if (!fulfillRequest || loading || initialTemplateId || initialProjectId) return;
+    if (appliedRequestTitleRef.current === fulfillRequest.id) return;
+    appliedRequestTitleRef.current = fulfillRequest.id;
+    setDesignName(fulfillRequest.title);
+  }, [fulfillRequest, loading, initialTemplateId, initialProjectId]);
 
   // Refit on window resize
   useEffect(() => {
@@ -267,6 +375,21 @@ export function EditorWorkspace({
       setTemplateId(tpl.id);
       setActiveSizePresetId(null);
       setDesignName(lang === 'vi' ? tpl.name : tpl.nameEn);
+      const isCloud = tpl.source === 'community' || tpl.source === 'admin';
+      setActiveTemplateMeta(
+        isCloud
+          ? {
+              id: tpl.id,
+              isCloud: true,
+              nameEn: tpl.nameEn,
+              authorName: tpl.authorName,
+              source: tpl.source as 'community' | 'admin',
+              status: tpl.status,
+              featured: Boolean(tpl.featured),
+              trending: Boolean(tpl.trending),
+            }
+          : {}
+      );
       await ctrl.loadTemplate(tpl);
       syncRoleMirrors();
       fitCanvas();
@@ -281,6 +404,22 @@ export function EditorWorkspace({
     setStickerInitialSrc(src ?? null);
     setStickerInitialName(name ?? '');
     setStickerStudioOpen(true);
+  };
+
+  const handleRequestPublishSticker = (sticker: SessionSticker) => {
+    setPublishStickerDraft({
+      name: sticker.name,
+      imageSrc: sticker.dataUrl,
+      hasTransparentBg: sticker.hasTransparentBg,
+    });
+    setPublishStickerOpen(true);
+  };
+
+  const handleOpenPublishTemplate = () => {
+    const ctrl = getController();
+    if (!ctrl) return;
+    setPublishTemplateThumb(ctrl.exportThumbnail());
+    setPublishTemplateOpen(true);
   };
 
   const handleInsertSticker = async (sticker: SessionSticker) => {
@@ -395,6 +534,7 @@ export function EditorWorkspace({
       }
       setProjectId(createId('proj'));
       setTemplateId(parsed.templateId ?? null);
+      setActiveTemplateMeta({});
       setActiveSizePresetId(null);
       setDesignName(parsed.name || t.editor.untitled);
       await ctrl.loadProjectJson(parsed.fabricJson, parsed.canvasWidth, parsed.canvasHeight);
@@ -484,6 +624,7 @@ export function EditorWorkspace({
       setMobileSheet('none');
     },
     onOpenStickerStudio: handleOpenStickerStudio,
+    onPublishSticker: handleRequestPublishSticker,
     roleValues,
     onSetRoleText: (
       role: 'title' | 'subtitle' | 'greeting' | 'sender' | 'recipient' | 'meme-top' | 'meme-bottom',
@@ -555,6 +696,17 @@ export function EditorWorkspace({
         onImportJson={(file) => void handleImportJson(file)}
         onPreview={handleOpenPreview}
         onDownload={() => setExportOpen(true)}
+        onPublishTemplate={handleOpenPublishTemplate}
+        isAdmin={isAdmin}
+        isEditingCloudTemplate={Boolean(activeTemplateMeta.isCloud && activeTemplateMeta.id)}
+        onNavigateAdmin={
+          onNavigateAdmin
+            ? () => {
+                void performSaveRef.current();
+                onNavigateAdmin();
+              }
+            : undefined
+        }
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -565,6 +717,68 @@ export function EditorWorkspace({
 
         {/* Center canvas workspace */}
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          {isAdmin && fulfillRequest && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0DCC7] bg-[#FFF4E8] px-3 py-1.5 text-xs text-[#2B211E]">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Wand2 className="h-3.5 w-3.5 shrink-0 text-[#D92D32]" />
+                <span className="truncate font-semibold">
+                  {lang === 'vi' ? 'Yêu cầu AI:' : 'AI request:'} {fulfillRequest.title}
+                </span>
+                <span className="hidden text-[#6E5D55] sm:inline">
+                  · {fulfillRequest.authorName}
+                  {fulfillRequest.aspectRatio ? ` · ${fulfillRequest.aspectRatio}` : ''}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 bg-white px-2 text-[11px]"
+                  onClick={() => {
+                    void navigator.clipboard
+                      .writeText(fulfillRequest.prompt)
+                      .then(() => {
+                        setCopiedPrompt(true);
+                        window.setTimeout(() => setCopiedPrompt(false), 1500);
+                      })
+                      .catch(() => {});
+                  }}
+                >
+                  {copiedPrompt ? (
+                    <Check className="h-3 w-3 text-emerald-700" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  {copiedPrompt
+                    ? lang === 'vi'
+                      ? 'Đã chép'
+                      : 'Copied'
+                    : lang === 'vi'
+                      ? 'Chép prompt'
+                      : 'Copy prompt'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 px-2 text-[11px]"
+                  onClick={() => setRequestDetailOpen(true)}
+                >
+                  <Eye className="h-3 w-3" />
+                  {lang === 'vi'
+                    ? `Xem${fulfillRequest.referenceImages.length > 0 ? ` (${fulfillRequest.referenceImages.length} ảnh)` : ''}`
+                    : 'Details'}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setFulfillRequest(null)}
+                  aria-label="Dismiss AI request banner"
+                  className="rounded p-1 text-[#6E5D55] hover:bg-white hover:text-[#2B211E] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           <main
             ref={viewportRef}
             onDragOver={(e) => e.preventDefault()}
@@ -700,7 +914,149 @@ export function EditorWorkspace({
         initialImageUrl={stickerInitialSrc}
         initialName={stickerInitialName}
         onInsertSticker={(stk) => void handleInsertSticker(stk)}
+        onPublishSticker={handleRequestPublishSticker}
       />
+
+      <PublishStickerModal
+        open={publishStickerOpen}
+        onOpenChange={setPublishStickerOpen}
+        sticker={publishStickerDraft}
+      />
+
+      <PublishTemplateModal
+        open={publishTemplateOpen}
+        onOpenChange={setPublishTemplateOpen}
+        defaultCategory={tool}
+        defaultName={designName}
+        defaultAuthorName={activeTemplateMeta.authorName}
+        defaultSource={activeTemplateMeta.source}
+        existingTemplate={
+          activeTemplateMeta.isCloud && activeTemplateMeta.id
+            ? {
+                id: activeTemplateMeta.id,
+                nameEn: activeTemplateMeta.nameEn,
+                status: activeTemplateMeta.status,
+                featured: activeTemplateMeta.featured,
+                trending: activeTemplateMeta.trending,
+              }
+            : null
+        }
+        canvasWidth={state.canvasWidth}
+        canvasHeight={state.canvasHeight}
+        thumbnailUrl={publishTemplateThumb}
+        getFabricJson={() => getController()?.toProjectJson() ?? null}
+        onSaved={(saved) => {
+          setTemplateId(saved.id);
+          setDesignName(lang === 'vi' ? saved.name : saved.nameEn);
+          setActiveTemplateMeta({
+            id: saved.id,
+            isCloud: true,
+            nameEn: saved.nameEn,
+            authorName: saved.authorName,
+            source: saved.source,
+            status: saved.status,
+            featured: saved.featured,
+            trending: saved.trending,
+          });
+          if (isAdmin && fulfillRequest && saved.status === 'approved') {
+            const target = fulfillRequest;
+            setFulfillRequest(null);
+            void updateAiRequestAdmin(
+              target.id,
+              { status: 'completed', resultTemplateId: saved.id },
+              { kind: 'template', title: target.title, category: saved.category }
+            )
+              .then(() => {
+                notify(
+                  lang === 'vi'
+                    ? 'Đã tự động hoàn thành yêu cầu AI và gắn mẫu này cho người dùng!'
+                    : 'AI request marked completed and linked to this template!',
+                  'success'
+                );
+              })
+              .catch(() => {
+                notify(
+                  lang === 'vi'
+                    ? 'Đã lưu mẫu, nhưng chưa gắn được vào yêu cầu AI. Hãy gắn thủ công trong trang Quản trị.'
+                    : 'Template saved, but failed to link the AI request. Link it in Admin.',
+                  'error'
+                );
+              });
+          }
+        }}
+      />
+
+      {/* Admin AI request reference detail dialog */}
+      <Dialog open={requestDetailOpen && Boolean(fulfillRequest)} onOpenChange={setRequestDetailOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{fulfillRequest?.title}</DialogTitle>
+          </DialogHeader>
+          {fulfillRequest && (
+            <div className="max-h-[76vh] space-y-4 overflow-y-auto p-6 editor-scroll">
+              <p className="text-xs text-[#6E5D55]">
+                {fulfillRequest.authorName}
+                {fulfillRequest.aspectRatio ? ` · ${fulfillRequest.aspectRatio}` : ''}
+                {fulfillRequest.styles.length > 0 ? ` · ${fulfillRequest.styles.join(', ')}` : ''}
+              </p>
+              <div className="rounded-xl border border-[#EAE0D2] bg-[#FFF9F0] p-3">
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#2B211E]">
+                  {fulfillRequest.prompt}
+                </p>
+              </div>
+              {fulfillRequest.userNote && (
+                <p className="text-xs text-[#6E5D55]">
+                  <span className="font-semibold text-[#2B211E]">
+                    {lang === 'vi' ? 'Ghi chú: ' : 'Note: '}
+                  </span>
+                  {fulfillRequest.userNote}
+                </p>
+              )}
+              {fulfillRequest.referenceImages.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[#2B211E]">
+                    {lang === 'vi' ? 'Ảnh đi kèm' : 'Attached images'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {fulfillRequest.referenceImages.map((src, idx) => (
+                      <div
+                        key={idx}
+                        className="flex flex-col overflow-hidden rounded-xl border border-[#EAE0D2] bg-white"
+                      >
+                        <div className="flex aspect-square items-center justify-center bg-[#FFF2E4] p-2">
+                          <img
+                            src={src}
+                            alt={`Ref ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            className="max-h-full max-w-full rounded object-contain"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void getController()?.addImageFromUrl(src, {
+                              name: `${fulfillRequest.title}-${idx + 1}`,
+                            });
+                            setRequestDetailOpen(false);
+                          }}
+                          className="border-t border-[#EAE0D2] px-2 py-1.5 text-xs font-semibold text-[#9F1D25] hover:bg-[#FFF9F0] cursor-pointer"
+                        >
+                          {lang === 'vi' ? 'Chèn vào khung vẽ' : 'Insert to canvas'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setRequestDetailOpen(false)}>
+                  {lang === 'vi' ? 'Đóng' : 'Close'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <ExportModal
         open={exportOpen}

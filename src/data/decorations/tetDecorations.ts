@@ -233,11 +233,27 @@ export const TET_DECORATIONS: VectorAsset[] = [
 export const ALL_VECTOR_ASSETS: VectorAsset[] = [...TET_STICKERS, ...TET_DECORATIONS];
 
 const ASSET_MAP = new Map<string, VectorAsset>(ALL_VECTOR_ASSETS.map((a) => [a.id, a]));
+let DYNAMIC_ASSET_MAP = new Map<string, VectorAsset>();
+
+export function setDynamicVectorAssets(assets: VectorAsset[]): void {
+  DYNAMIC_ASSET_MAP = new Map(assets.map((a) => [a.id, a]));
+}
 
 export function getVectorAsset(id: string): VectorAsset | undefined {
-  return ASSET_MAP.get(id);
+  return DYNAMIC_ASSET_MAP.get(id) ?? ASSET_MAP.get(id);
 }
 
 export function svgToDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.trim())}`;
+}
+
+export function getVectorAssetSrc(asset: Pick<VectorAsset, 'svg' | 'imageDataUrl'>): string {
+  if (
+    asset.imageDataUrl &&
+    (asset.imageDataUrl.startsWith('data:image/png;base64,') ||
+      asset.imageDataUrl.startsWith('data:image/webp;base64,'))
+  ) {
+    return asset.imageDataUrl;
+  }
+  return svgToDataUrl(asset.svg);
 }

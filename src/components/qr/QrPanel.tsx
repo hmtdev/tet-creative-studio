@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, QrCode, ScanLine, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useCommunity } from '../../app/providers/CommunityProvider';
 import { useI18n } from '../../app/providers/I18nProvider';
 import { useToast } from '../../app/providers/ToastProvider';
 import { fileToDataUrl } from '../../core/image-processing/imageUtils';
@@ -15,10 +16,9 @@ interface QrPanelProps {
   onApplyQr: (meta: QrMeta) => Promise<void>;
 }
 
-const BORDER_COLORS = ['#E7B84B', '#D92D32', '#9F1D25', '#174A43', '#252525', '#FFFFFF'];
-
 export function QrPanel({ currentQrMeta, onApplyQr }: QrPanelProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { qrBorderColors } = useCommunity();
   const { notify } = useToast();
   const q = t.editor.qrPanel;
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -258,24 +258,30 @@ export function QrPanel({ currentQrMeta, onApplyQr }: QrPanelProps) {
 
         <div className="space-y-1.5">
           <span className="text-xs text-[#665E57]">{q.borderColor}</span>
-          <div className="flex items-center gap-2">
-            {BORDER_COLORS.map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                aria-label={hex}
-                onClick={() => {
-                  setBorderColor(hex);
-                  if (currentQrMeta) {
-                    void onApplyQr({ ...currentQrMeta, showWhiteBg, borderWidth, borderColor: hex });
-                  }
-                }}
-                className={`h-6 w-6 rounded-full border cursor-pointer ${
-                  borderColor === hex ? 'ring-2 ring-[#D92D32] ring-offset-2' : 'border-[#D5C9B9]'
-                }`}
-                style={{ backgroundColor: hex }}
-              />
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {qrBorderColors.map((swatch) => {
+              const hex = swatch.hex!;
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  aria-label={`${lang === 'vi' ? swatch.name : swatch.nameEn} (${hex})`}
+                  title={`${lang === 'vi' ? swatch.name : swatch.nameEn} (${hex})`}
+                  onClick={() => {
+                    setBorderColor(hex);
+                    if (currentQrMeta) {
+                      void onApplyQr({ ...currentQrMeta, showWhiteBg, borderWidth, borderColor: hex });
+                    }
+                  }}
+                  className={`h-6 w-6 rounded-full border cursor-pointer ${
+                    borderColor.toUpperCase() === hex.toUpperCase()
+                      ? 'ring-2 ring-[#D92D32] ring-offset-2'
+                      : 'border-[#D5C9B9]'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              );
+            })}
           </div>
         </div>
       </div>

@@ -337,7 +337,9 @@ function buildTextElement(el: TextTemplateElement): FabricObject {
 async function buildStickerElement(el: StickerTemplateElement): Promise<FabricObject | null> {
   const asset = getVectorAsset(el.assetId);
   if (!asset) return null;
-  const url = svgToDataUrl(ensureSvgDimensions(asset.svg, el.width, el.height));
+  const url = asset.imageDataUrl
+    ? asset.imageDataUrl
+    : svgToDataUrl(ensureSvgDimensions(asset.svg, el.width, el.height));
   const img = await FabricImage.fromURL(url, { crossOrigin: 'anonymous' });
   img.set({
     left: el.x,
@@ -452,7 +454,9 @@ export async function createVectorAssetFabricObject(
 ): Promise<TaggedFabricObject | null> {
   const asset = getVectorAsset(assetId);
   if (!asset) return null;
-  const url = svgToDataUrl(ensureSvgDimensions(asset.svg, asset.defaultWidth * 2, asset.defaultHeight * 2));
+  const url = asset.imageDataUrl
+    ? asset.imageDataUrl
+    : svgToDataUrl(ensureSvgDimensions(asset.svg, asset.defaultWidth * 2, asset.defaultHeight * 2));
   const img = await FabricImage.fromURL(url, { crossOrigin: 'anonymous' });
   const scaleX = asset.defaultWidth / (img.width || asset.defaultWidth);
   const scaleY = asset.defaultHeight / (img.height || asset.defaultHeight);

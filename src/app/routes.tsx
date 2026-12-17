@@ -4,8 +4,17 @@ import type { ToolCategory } from '../types';
 export type AppRoute =
   | { page: 'home' }
   | { page: 'templates'; category?: ToolCategory }
+  | { page: 'community' }
+  | { page: 'ai-request' }
   | { page: 'about' }
-  | { page: 'editor'; tool: ToolCategory; templateId?: string; projectId?: string };
+  | { page: 'admin' }
+  | {
+      page: 'editor';
+      tool: ToolCategory;
+      templateId?: string;
+      projectId?: string;
+      requestId?: string;
+    };
 
 const VALID_TOOLS: ToolCategory[] = [
   'avatar',
@@ -29,8 +38,17 @@ export function parseHashRoute(hash: string): AppRoute {
     const cat = params.get('category') ?? undefined;
     return { page: 'templates', category: isTool(cat) ? cat : undefined };
   }
+  if (segments[0] === 'community' || segments[0] === 'cominuty') {
+    return { page: 'community' };
+  }
+  if (segments[0] === 'ai-request' || segments[0] === 'ai-studio') {
+    return { page: 'ai-request' };
+  }
   if (segments[0] === 'about') {
     return { page: 'about' };
+  }
+  if (segments[0] === 'admin') {
+    return { page: 'admin' };
   }
   if (segments[0] === 'editor' && isTool(segments[1])) {
     return {
@@ -38,6 +56,7 @@ export function parseHashRoute(hash: string): AppRoute {
       tool: segments[1],
       templateId: params.get('template') ?? undefined,
       projectId: params.get('project') ?? undefined,
+      requestId: params.get('request') ?? undefined,
     };
   }
   return { page: 'home' };
@@ -45,13 +64,17 @@ export function parseHashRoute(hash: string): AppRoute {
 
 export function buildHash(route: AppRoute): string {
   if (route.page === 'home') return '#/';
+  if (route.page === 'community') return '#/community';
+  if (route.page === 'ai-request') return '#/ai-studio';
   if (route.page === 'about') return '#/about';
+  if (route.page === 'admin') return '#/admin';
   if (route.page === 'templates') {
     return route.category ? `#/templates?category=${route.category}` : '#/templates';
   }
   const params = new URLSearchParams();
   if (route.templateId) params.set('template', route.templateId);
   if (route.projectId) params.set('project', route.projectId);
+  if (route.requestId) params.set('request', route.requestId);
   const qs = params.toString();
   return `#/editor/${route.tool}${qs ? `?${qs}` : ''}`;
 }

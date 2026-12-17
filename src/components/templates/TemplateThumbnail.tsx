@@ -1,5 +1,6 @@
 import { memo, useId } from 'react';
-import { getVectorAsset, svgToDataUrl } from '../../data/decorations/tetDecorations';
+import { useCommunity } from '../../app/providers/CommunityProvider';
+import { getVectorAsset, getVectorAssetSrc } from '../../data/decorations/tetDecorations';
 import type { TemplateElement, TetTemplate } from '../../types';
 
 interface TemplateThumbnailProps {
@@ -103,7 +104,7 @@ function renderElement(el: TemplateElement, tplId: string) {
     return (
       <image
         key={key}
-        href={svgToDataUrl(asset.svg)}
+        href={getVectorAssetSrc(asset)}
         x={el.x}
         y={el.y}
         width={el.width}
@@ -235,6 +236,18 @@ export const TemplateThumbnail = memo(function TemplateThumbnail({
   className,
 }: TemplateThumbnailProps) {
   const uid = useId().replace(/:/g, '');
+  const { catalogVersion } = useCommunity();
+  void catalogVersion;
+  if (template.thumbnailDataUrl) {
+    return (
+      <img
+        src={template.thumbnailDataUrl}
+        alt={template.name}
+        referrerPolicy="no-referrer"
+        className={className ? `object-contain ${className}` : 'object-contain'}
+      />
+    );
+  }
   const gradId = `bg-${uid}-${template.id}`;
   const isGrad = typeof template.background !== 'string';
 

@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Scissors, Sparkles, Upload } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Globe, Loader2, RotateCcw, Scissors, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../app/providers/I18nProvider';
 import { useSessionAssets } from '../../app/providers/SessionAssetsProvider';
@@ -28,6 +28,7 @@ interface StickerStudioModalProps {
   initialImageUrl?: string | null;
   initialName?: string;
   onInsertSticker: (sticker: SessionSticker) => void;
+  onPublishSticker?: (sticker: SessionSticker) => void;
 }
 
 const DEFAULT_CROP: CropMargins = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -38,8 +39,9 @@ export function StickerStudioModal({
   initialImageUrl,
   initialName,
   onInsertSticker,
+  onPublishSticker,
 }: StickerStudioModalProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { addSticker } = useSessionAssets();
   const { notify } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -199,6 +201,13 @@ export function StickerStudioModal({
       shadowEnabled,
       createdAt: Date.now(),
     };
+  };
+
+  const handlePublish = async () => {
+    const record = await buildStickerRecord();
+    if (!record) return;
+    await addSticker(record);
+    onPublishSticker?.(record);
   };
 
   const handleSave = async (insertAfter: boolean) => {
@@ -509,21 +518,35 @@ export function StickerStudioModal({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#EAE0D2] bg-[#FFF9F0] px-6 py-3.5">
-          <Button
-            variant="outline"
-            disabled={!originalUrl || processing}
-            onClick={() => handleSave(false)}
-          >
-            {s.saveOnly}
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!originalUrl || processing}
-            onClick={() => handleSave(true)}
-          >
-            {s.saveAndInsert}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EAE0D2] bg-[#FFF9F0] px-6 py-3.5">
+          {onPublishSticker ? (
+            <Button
+              variant="secondary"
+              disabled={!originalUrl || processing}
+              onClick={() => void handlePublish()}
+            >
+              <Globe className="h-4 w-4 text-[#9F1D25]" />
+              {lang === 'vi' ? 'Gửi lên công khai' : 'Submit public'}
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              disabled={!originalUrl || processing}
+              onClick={() => handleSave(false)}
+            >
+              {s.saveOnly}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!originalUrl || processing}
+              onClick={() => handleSave(true)}
+            >
+              {s.saveAndInsert}
+            </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

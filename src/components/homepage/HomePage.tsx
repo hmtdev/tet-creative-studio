@@ -1,14 +1,13 @@
-import { ArrowRight, Trash2 } from 'lucide-react';
+import { ArrowRight, Trash2, Wand2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useCommunity } from '../../app/providers/CommunityProvider';
 import { useI18n } from '../../app/providers/I18nProvider';
 import { useSessionAssets } from '../../app/providers/SessionAssetsProvider';
 import type { AppRoute } from '../../app/routes';
 import { STUDIO_IMAGES } from '../../data/assets';
 import { TOOL_ORDER } from '../../data/i18n';
 import {
-  getFeaturedTemplates,
   getTemplatesByCategory,
-  getTrendingTemplates,
 } from '../../data/templates';
 import type { ToolCategory } from '../../types';
 import { TemplateThumbnail } from '../templates/TemplateThumbnail';
@@ -18,7 +17,7 @@ interface HomePageProps {
   onNavigate: (route: AppRoute) => void;
 }
 
-type GalleryFilter = 'trending' | 'avatar-meme' | 'featured' | ToolCategory;
+type GalleryFilter = 'trending' | 'avatar-meme' | 'community' | 'featured' | ToolCategory;
 
 const MEME_AVATAR_IDS = new Set([
   'tet-avatar-006',
@@ -83,6 +82,7 @@ function TinyBlossom({ className, petal }: { className?: string; petal: string }
 
 export function HomePage({ onNavigate }: HomePageProps) {
   const { t, lang } = useI18n();
+  const { allTemplates, approvedTemplates } = useCommunity();
   const { projects, removeProject } = useSessionAssets();
   const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>('trending');
 
@@ -95,17 +95,27 @@ export function HomePage({ onNavigate }: HomePageProps) {
   );
 
   const displayedTemplates = useMemo(() => {
-    if (galleryFilter === 'trending') return getTrendingTemplates().slice(0, 6);
+    if (galleryFilter === 'trending') {
+      return allTemplates.filter((tpl) => tpl.trending).slice(0, 6);
+    }
     if (galleryFilter === 'avatar-meme') {
       return getTemplatesByCategory('avatar').filter((tpl) => MEME_AVATAR_IDS.has(tpl.id));
     }
-    if (galleryFilter === 'featured') return getFeaturedTemplates().slice(0, 4);
-    return getTemplatesByCategory(galleryFilter).slice(0, 6);
-  }, [galleryFilter]);
+    if (galleryFilter === 'community') {
+      return approvedTemplates.slice(0, 6);
+    }
+    if (galleryFilter === 'featured') {
+      return allTemplates.filter((tpl) => tpl.featured).slice(0, 4);
+    }
+    return allTemplates.filter((tpl) => tpl.category === galleryFilter).slice(0, 6);
+  }, [allTemplates, approvedTemplates, galleryFilter]);
 
   const filterOptions: Array<{ id: GalleryFilter; label: string }> = [
     { id: 'trending', label: t.home.tabTrending },
     { id: 'avatar-meme', label: t.home.tabAvatarMeme },
+    ...(approvedTemplates.length > 0
+      ? [{ id: 'community' as GalleryFilter, label: lang === 'vi' ? 'Cộng đồng' : 'Community' }]
+      : []),
     { id: 'featured', label: t.home.tabFeatured },
     ...TOOL_ORDER.map((cat) => ({ id: cat as GalleryFilter, label: t.tools[cat].short })),
   ];
@@ -235,7 +245,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
               const style = TOOL_CARD_STYLE[tool];
               const isWide = index < 2;
               const spanClass = isWide ? 'md:col-span-3' : 'md:col-span-2';
-              const count = getTemplatesByCategory(tool).length;
+              const count = allTemplates.filter((tpl) => tpl.category === tool).length;
 
               return (
                 <button
@@ -342,6 +352,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                       <img
                         src={proj.thumbnailDataUrl}
                         alt={proj.name}
+                        referrerPolicy="no-referrer"
                         className="max-h-full max-w-full rounded-lg shadow-xs object-contain"
                       />
                     ) : (
@@ -385,14 +396,24 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 {t.home.trendingSub}
               </p>
             </div>
-            <Button
-              variant="outline"
-              onClick={() => onNavigate({ page: 'templates' })}
-              className="rounded-2xl border-[#EEDAC5] bg-[#FFFBF4] text-[#2B211E] hover:border-[#D92D32]/50 hover:bg-[#FFF2E6]"
-            >
-              {t.home.viewAll}
-              <ArrowRight className="h-4 w-4" />
-            </Button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button
+                variant="outline"
+                onClick={() => onNavigate({ page: 'ai-request' })}
+                className="rounded-2xl border-[#EEDAC5] bg-white text-[#2B211E] hover:border-[#D92D32]/50 hover:bg-[#FFF2E6]"
+              >
+                <Wand2 className="h-4 w-4 text-[#D92D32]" />
+                {lang === 'vi' ? 'Tạo bằng AI' : 'Create with AI'}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => onNavigate({ page: 'templates' })}
+                className="rounded-2xl border-[#EEDAC5] bg-[#FFFBF4] text-[#2B211E] hover:border-[#D92D32]/50 hover:bg-[#FFF2E6]"
+              >
+                {t.home.viewAll}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
 
           {/* Interactive category filter controls */}
@@ -453,8 +474,13 @@ export function HomePage({ onNavigate }: HomePageProps) {
                     <h3 className="truncate text-sm font-semibold text-[#2B211E] group-hover:text-[#C22B30]">
                       {lang === 'vi' ? tpl.name : tpl.nameEn}
                     </h3>
-                    <p className="mt-0.5 text-xs tabular-nums text-[#7A685F]">
+                    <p className="mt-0.5 truncate text-xs tabular-nums text-[#7A685F]">
                       {t.tools[tpl.category].short} · {tpl.canvasWidth} × {tpl.canvasHeight}
+                      {tpl.source === 'community' && tpl.authorName
+                        ? ` · ${tpl.authorName}`
+                        : tpl.source === 'admin'
+                          ? ' · Admin'
+                          : ''}
                     </p>
                   </div>
                   <span className="shrink-0 text-xs font-semibold text-[#D92D32]">
@@ -483,7 +509,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                     {t.tools[cat].short}
                   </span>
                   <span className="text-xs tabular-nums text-[#7A685F]">
-                    {getTemplatesByCategory(cat).length} {t.home.templateCount} · {t.tools[cat].size}
+                    {allTemplates.filter((tpl) => tpl.category === cat).length} {t.home.templateCount} · {t.tools[cat].size}
                   </span>
                 </button>
               ))}
