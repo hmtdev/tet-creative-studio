@@ -19,7 +19,7 @@ function createFirebaseConfigPlugin(mode: string): Plugin {
       if (id !== RESOLVED_FIREBASE_CONFIG_ID) {
         return;
       }
-      const env = loadEnv(mode, process.cwd(), 'VITE_');
+      const env = loadEnv(mode, import.meta.dirname, 'VITE_');
       const configPath = path.resolve(import.meta.dirname, 'firebase-applet-config.json');
       let fileCfg: Record<string, unknown> = {};
       if (fs.existsSync(configPath)) {
@@ -29,24 +29,50 @@ function createFirebaseConfigPlugin(mode: string): Plugin {
           fileCfg = {};
         }
       }
-      const pick = (envKey: string, fileKey: string): string => {
-        const fromEnv = (process.env[envKey] ?? env[envKey] ?? '').trim();
-        if (fromEnv) return fromEnv;
-        const fromFile = fileCfg[fileKey];
-        return typeof fromFile === 'string' ? fromFile.trim() : '';
+      const clean = (raw: unknown): string => {
+        if (typeof raw !== 'string') return '';
+        return raw.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+      };
+      const pick = (envKeys: string[], fileKey: string): string => {
+        for (const envKey of envKeys) {
+          const fromEnv = clean(process.env[envKey] ?? env[envKey]);
+          if (fromEnv) return fromEnv;
+        }
+        return clean(fileCfg[fileKey]);
       };
 
       // Expose only the public Firebase Web SDK fields required by initializeApp & getFirestore.
       const publicConfig = {
-        projectId: pick('VITE_FIREBASE_PROJECT_ID', 'projectId'),
-        appId: pick('VITE_FIREBASE_APP_ID', 'appId'),
-        apiKey: pick('VITE_FIREBASE_API_KEY', 'apiKey'),
-        authDomain: pick('VITE_FIREBASE_AUTH_DOMAIN', 'authDomain'),
-        firestoreDatabaseId: pick('VITE_FIREBASE_DATABASE_ID', 'firestoreDatabaseId'),
-        storageBucket: pick('VITE_FIREBASE_STORAGE_BUCKET', 'storageBucket'),
-        messagingSenderId: pick('VITE_FIREBASE_MESSAGING_SENDER_ID', 'messagingSenderId'),
-        measurementId: pick('VITE_FIREBASE_MEASUREMENT_ID', 'measurementId'),
+        projectId: pick(['VITE_FIREBASE_PROJECT_ID'], 'projectId'),
+        appId: pick(['VITE_FIREBASE_APP_ID'], 'appId'),
+        apiKey: pick(['VITE_FIREBASE_API_KEY'], 'apiKey'),
+        authDomain: pick(['VITE_FIREBASE_AUTH_DOMAIN'], 'authDomain'),
+        firestoreDatabaseId: pick(
+          ['VITE_FIREBASE_DATABASE_ID', 'VITE_FIREBASE_FIRESTORE_DATABASE_ID'],
+          'firestoreDatabaseId'
+        ),
+        storageBucket: pick(['VITE_FIREBASE_STORAGE_BUCKET'], 'storageBucket'),
+        messagingSenderId: pick(['VITE_FIREBASE_MESSAGING_SENDER_ID'], 'messagingSenderId'),
+        measurementId: pick(['VITE_FIREBASE_MEASUREMENT_ID'], 'measurementId'),
       };
+
+      const required: Array<[string, string]> = [
+        ['VITE_FIREBASE_API_KEY', publicConfig.apiKey],
+        ['VITE_FIREBASE_AUTH_DOMAIN', publicConfig.authDomain],
+        ['VITE_FIREBASE_PROJECT_ID', publicConfig.projectId],
+        ['VITE_FIREBASE_STORAGE_BUCKET', publicConfig.storageBucket],
+        ['VITE_FIREBASE_MESSAGING_SENDER_ID', publicConfig.messagingSenderId],
+        ['VITE_FIREBASE_APP_ID', publicConfig.appId],
+        ['VITE_FIREBASE_DATABASE_ID', publicConfig.firestoreDatabaseId],
+      ];
+      const missing = required.filter(([, val]) => !val).map(([key]) => key);
+      if (missing.length > 0) {
+        this.warn(
+          `Missing Firebase Web config at build time: ${missing.join(', ')}. ` +
+            'Set these environment variables (e.g. in Vercel / .env) and rebuild/redeploy, or provide firebase-applet-config.json.'
+        );
+      }
+
       return `export default ${JSON.stringify(publicConfig)};`;
     },
   };

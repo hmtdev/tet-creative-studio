@@ -2,11 +2,14 @@ import {
   Check,
   Copy,
   Eye,
+  Layers,
   Loader2,
+  Lock,
   Maximize2,
   Minus,
   Plus,
   Sliders,
+  Unlock,
   Wand2,
   X,
 } from 'lucide-react';
@@ -114,7 +117,7 @@ export function EditorWorkspace({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   // Responsive mobile sheet
-  const [mobileSheet, setMobileSheet] = useState<'none' | 'left' | 'right'>('none');
+  const [mobileSheet, setMobileSheet] = useState<'none' | 'left' | 'properties' | 'layers'>('none');
 
   // Role text mirror for quick panel
   const [roleValues, setRoleValues] = useState({
@@ -658,8 +661,11 @@ export function EditorWorkspace({
     onSelectLayer: (id: string) => getController()?.selectObjectById(id),
     onToggleVisibility: (id: string) => getController()?.toggleLayerVisibility(id),
     onToggleLock: (id: string) => getController()?.toggleLayerLock(id),
+    onSetAllLayersLocked: (locked: boolean) => getController()?.setAllLayersLocked(locked),
     onDeleteLayer: (id: string) => getController()?.removeObjectById(id),
   };
+
+  const lockedLayerCount = state.layers.filter((layer) => layer.locked).length;
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F2ECE3]">
@@ -709,7 +715,73 @@ export function EditorWorkspace({
         }
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {/* Mobile & tablet top toolbar (placed below TopToolbar to avoid bottom browser/gesture bar conflicts) */}
+      <nav
+        aria-label="Mobile editor tools"
+        className="relative z-20 flex h-14 shrink-0 items-center border-b border-[#EAE0D2] bg-white lg:hidden"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {EDITOR_TABS.map(({ id, icon: Icon }) => {
+            const isActive = mobileSheet === 'left' && activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => {
+                  if (isActive) {
+                    setMobileSheet('none');
+                  } else {
+                    setActiveTab(id);
+                    setMobileSheet('left');
+                  }
+                }}
+                className={`flex h-11 min-w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[10px] font-medium transition-colors cursor-pointer ${
+                  isActive ? 'bg-[#D92D32] text-white' : 'text-[#665E57]'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span className="whitespace-nowrap">{t.editor.tabs[id]}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex shrink-0 items-center gap-1 border-l border-[#EAE0D2] bg-[#FFF9F0]/90 px-1.5 shadow-[-6px_0_12px_rgba(37,24,18,0.06)]">
+          <button
+            type="button"
+            aria-pressed={mobileSheet === 'layers'}
+            onClick={() => setMobileSheet((prev) => (prev === 'layers' ? 'none' : 'layers'))}
+            aria-label={`${t.editor.right.layers} (${state.layers.length})`}
+            className={`flex h-11 min-w-[56px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[10px] font-semibold transition-colors cursor-pointer ${
+              mobileSheet === 'layers' ? 'bg-[#D92D32] text-white' : 'text-[#252525]'
+            }`}
+          >
+            <span className="relative inline-flex items-center justify-center">
+              <Layers className="h-4 w-4" />
+              {lockedLayerCount > 0 && mobileSheet !== 'layers' && (
+                <Lock className="ml-0.5 h-2.5 w-2.5 text-[#8A5A00]" aria-hidden="true" />
+              )}
+            </span>
+            <span className="whitespace-nowrap tabular-nums">
+              {t.editor.right.layers}
+              {state.layers.length > 0 ? ` (${state.layers.length})` : ''}
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={mobileSheet === 'properties'}
+            onClick={() => setMobileSheet((prev) => (prev === 'properties' ? 'none' : 'properties'))}
+            className={`flex h-11 min-w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[10px] font-medium transition-colors cursor-pointer ${
+              mobileSheet === 'properties' ? 'bg-[#D92D32] text-white' : 'text-[#665E57]'
+            }`}
+          >
+            <Sliders className="h-4 w-4" />
+            <span className="whitespace-nowrap">{t.editor.right.properties}</span>
+          </button>
+        </div>
+      </nav>
+
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Desktop left sidebar */}
         <div className="hidden h-full lg:flex">
           <LeftSidebar {...leftSidebarProps} />
@@ -783,7 +855,7 @@ export function EditorWorkspace({
             ref={viewportRef}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => void handleDropOnCanvas(e)}
-            className="workspace-grid flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 pb-16 sm:p-8 sm:pb-16"
+            className="workspace-grid flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 pt-14 pb-16 sm:p-8 sm:pt-14 sm:pb-16 lg:pt-8"
           >
             <div className="relative rounded-sm bg-white shadow-[0_14px_40px_rgba(37,24,18,0.16)]">
               <canvas ref={canvasElRef} />
@@ -795,8 +867,36 @@ export function EditorWorkspace({
             </div>
           </main>
 
+          {/* Mobile & tablet 1-tap quick lock bar when an object is selected */}
+          {state.selected && (
+            <div className="absolute right-2.5 top-2.5 z-20 flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-xl border border-[#EAE0D2] bg-white/95 py-1 pl-3 pr-1 shadow-md backdrop-blur-xs lg:hidden">
+              <span className="max-w-[140px] truncate text-xs font-medium text-[#252525]">
+                {state.selected.name}
+              </span>
+              <div className="h-4 w-px shrink-0 bg-[#EAE0D2]" />
+              <button
+                type="button"
+                onClick={() => state.selected && getController()?.toggleLayerLock(state.selected.id)}
+                aria-label={state.selected.locked ? t.editor.right.unlock : t.editor.right.lock}
+                aria-pressed={state.selected.locked}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                  state.selected.locked
+                    ? 'bg-[#FFF1CC] text-[#7A4F00]'
+                    : 'text-[#252525] hover:bg-[#FFF9F0]'
+                }`}
+              >
+                {state.selected.locked ? (
+                  <Lock className="h-3.5 w-3.5" />
+                ) : (
+                  <Unlock className="h-3.5 w-3.5" />
+                )}
+                <span>{state.selected.locked ? t.editor.right.unlock : t.editor.right.lock}</span>
+              </button>
+            </div>
+          )}
+
           {/* Centered zoom bar anchored inside the canvas workspace */}
-          <div className="absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-[#EAE0D2] bg-white/95 px-2 py-1 shadow-md backdrop-blur-xs">
+          <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-[#EAE0D2] bg-white/95 px-2 py-1 shadow-md backdrop-blur-xs">
             <Button
               size="iconSm"
               variant="ghost"
@@ -841,71 +941,59 @@ export function EditorWorkspace({
         <div className="hidden h-full lg:flex">
           <RightSidebar {...rightSidebarProps} />
         </div>
-      </div>
 
-      {/* Mobile & tablet bottom toolbar */}
-      <nav
-        aria-label="Mobile editor tools"
-        className="flex h-14 shrink-0 items-center gap-1 overflow-x-auto border-t border-[#EAE0D2] bg-white px-2 lg:hidden"
-      >
-        {EDITOR_TABS.map(({ id, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setActiveTab(id);
-              setMobileSheet('left');
-            }}
-            className={`flex h-11 min-w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[10px] font-medium cursor-pointer ${
-              mobileSheet === 'left' && activeTab === id
-                ? 'bg-[#D92D32] text-white'
-                : 'text-[#665E57]'
-            }`}
-          >
-            <Icon className="h-4 w-4" />
-            <span>{t.editor.tabs[id]}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setMobileSheet('right')}
-          className={`flex h-11 min-w-[64px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[10px] font-medium cursor-pointer ${
-            mobileSheet === 'right' ? 'bg-[#D92D32] text-white' : 'text-[#665E57]'
-          }`}
-        >
-          <Sliders className="h-4 w-4" />
-          <span>{t.editor.right.properties}</span>
-        </button>
-      </nav>
-
-      {/* Mobile bottom sheet */}
-      {mobileSheet !== 'none' && (
-        <div className="fixed inset-0 z-40 flex flex-col justify-end bg-[#252525]/45 lg:hidden">
-          <div className="flex-1" onClick={() => setMobileSheet('none')} />
-          <div className="flex max-h-[68dvh] flex-col overflow-hidden rounded-t-2xl border-t border-[#EAE0D2] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#EAE0D2] px-4 py-2.5">
-              <span className="text-sm font-semibold text-[#252525]">
-                {mobileSheet === 'left' ? t.editor.tabs[activeTab] : t.editor.right.properties}
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileSheet('none')}
-                className="rounded-lg p-1.5 text-[#665E57] hover:bg-[#FFF9F0]"
-                aria-label="Close"
-              >
-                <X className="h-4 w-4" />
-              </button>
+        {/* Mobile & tablet top drawer (keeps top toolbar clickable for instant 1-tap switching) */}
+        {mobileSheet !== 'none' && (
+          <div className="absolute inset-0 z-30 flex flex-col justify-start bg-[#252525]/35 lg:hidden">
+            <div className="flex max-h-[72%] flex-col overflow-hidden rounded-b-2xl border-b border-[#EAE0D2] bg-white shadow-2xl">
+              <div className="flex items-center justify-between gap-2 border-b border-[#EAE0D2] px-4 py-2">
+                <div className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="truncate text-sm font-semibold text-[#252525]">
+                    {mobileSheet === 'left'
+                      ? t.editor.tabs[activeTab]
+                      : mobileSheet === 'layers'
+                        ? `${t.editor.right.layers} (${state.layers.length})`
+                        : t.editor.right.properties}
+                  </span>
+                  {mobileSheet === 'layers' && lockedLayerCount > 0 && (
+                    <span className="shrink-0 text-xs tabular-nums text-[#8A5A00]">
+                      · {lockedLayerCount} {t.editor.right.locked}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileSheet('none')}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#665E57] hover:bg-[#FFF9F0] cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="editor-scroll flex-1 overflow-y-auto">
+                {mobileSheet === 'left' ? (
+                  <LeftSidebar {...leftSidebarProps} contentOnly />
+                ) : mobileSheet === 'layers' ? (
+                  <RightSidebar
+                    {...rightSidebarProps}
+                    embedded
+                    activeTab="layers"
+                    hideTabsHeader
+                  />
+                ) : (
+                  <RightSidebar
+                    {...rightSidebarProps}
+                    embedded
+                    activeTab="properties"
+                    hideTabsHeader
+                  />
+                )}
+              </div>
             </div>
-            <div className="editor-scroll flex-1 overflow-y-auto">
-              {mobileSheet === 'left' ? (
-                <LeftSidebar {...leftSidebarProps} contentOnly />
-              ) : (
-                <RightSidebar {...rightSidebarProps} embedded />
-              )}
-            </div>
+            <div className="flex-1" onClick={() => setMobileSheet('none')} />
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Modals */}
       <StickerStudioModal

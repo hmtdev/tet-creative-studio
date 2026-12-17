@@ -44,8 +44,12 @@ interface RightSidebarProps {
   onSelectLayer: (id: string) => void;
   onToggleVisibility: (id: string) => void;
   onToggleLock: (id: string) => void;
+  onSetAllLayersLocked?: (locked: boolean) => void;
   onDeleteLayer: (id: string) => void;
   embedded?: boolean;
+  activeTab?: 'properties' | 'layers';
+  onActiveTabChange?: (tab: 'properties' | 'layers') => void;
+  hideTabsHeader?: boolean;
 }
 
 
@@ -64,23 +68,36 @@ export function RightSidebar({
   onSelectLayer,
   onToggleVisibility,
   onToggleLock,
+  onSetAllLayersLocked,
   onDeleteLayer,
   embedded,
+  activeTab,
+  onActiveTabChange,
+  hideTabsHeader,
 }: RightSidebarProps) {
   const { t, lang } = useI18n();
   const { swatchColors } = useCommunity();
   const r = t.editor.right;
+  const lockedCount = layers.filter((layer) => layer.locked).length;
+  const allLocked = layers.length > 0 && lockedCount === layers.length;
 
   const content = (
-    <Tabs defaultValue="properties" className="flex h-full flex-col">
-      <div className="border-b border-[#EAE0D2] p-3">
-        <TabsList>
-          <TabsTrigger value="properties">{r.properties}</TabsTrigger>
-          <TabsTrigger value="layers">
-            {r.layers} ({layers.length})
-          </TabsTrigger>
-        </TabsList>
-      </div>
+    <Tabs
+      defaultValue="properties"
+      value={activeTab}
+      onValueChange={(v) => onActiveTabChange?.(v as 'properties' | 'layers')}
+      className="flex h-full flex-col"
+    >
+      {!hideTabsHeader && (
+        <div className="border-b border-[#EAE0D2] p-3">
+          <TabsList>
+            <TabsTrigger value="properties">{r.properties}</TabsTrigger>
+            <TabsTrigger value="layers">
+              {r.layers} ({layers.length})
+            </TabsTrigger>
+          </TabsList>
+        </div>
+      )}
 
       <TabsContent value="properties" className="editor-scroll flex-1 overflow-y-auto p-4">
         {!selected ? (
@@ -121,6 +138,13 @@ export function RightSidebar({
                   variant="ghost"
                   onClick={() => onToggleLock(selected.id)}
                   title={selected.locked ? r.unlock : r.lock}
+                  aria-label={selected.locked ? r.unlock : r.lock}
+                  aria-pressed={selected.locked}
+                  className={
+                    selected.locked
+                      ? 'bg-[#FFF1CC] text-[#7A4F00] hover:bg-[#FCE5A6]'
+                      : undefined
+                  }
                 >
                   {selected.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
                 </Button>
@@ -424,52 +448,109 @@ export function RightSidebar({
         {layers.length === 0 ? (
           <p className="py-10 text-center text-xs text-[#665E57]">{r.emptyLayers}</p>
         ) : (
-          <div className="space-y-1">
-            {layers.map((layer) => {
-              const isSelected = selected?.id === layer.id;
-              return (
-                <div
-                  key={layer.id}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
-                    isSelected
-                      ? 'border-[#D92D32] bg-[#FFF9F0] font-semibold text-[#9F1D25]'
-                      : 'border-transparent hover:bg-[#FFF9F0]/70 text-[#252525]'
-                  }`}
+          <div className="space-y-2.5">
+            {onSetAllLayersLocked && (
+              <div className="flex items-center justify-between gap-2 border-b border-[#EAE0D2] pb-2">
+                <span className="truncate text-[11px] tabular-nums text-[#665E57]">
+                  {embedded
+                    ? r.layersHint
+                    : lockedCount > 0
+                      ? `${lockedCount}/${layers.length} ${r.locked}`
+                      : r.layersHint}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onSetAllLayersLocked(!allLocked)}
+                  className="h-8 shrink-0 px-2.5 text-xs"
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSelectLayer(layer.id)}
-                    className="min-w-0 flex-1 truncate text-left cursor-pointer"
+                  {allLocked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                  {allLocked ? r.unlockAll : r.lockAll}
+                </Button>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              {layers.map((layer) => {
+                const isSelected = selected?.id === layer.id;
+                const rowTone = isSelected
+                  ? 'border-[#D92D32] bg-[#FFF9F0] font-semibold text-[#9F1D25]'
+                  : layer.locked
+                    ? 'border-[#E7B84B]/55 bg-[#FFFBF0] text-[#252525]'
+                    : 'border-transparent hover:bg-[#FFF9F0]/70 text-[#252525]';
+
+                return (
+                  <div
+                    key={layer.id}
+                    className={`flex items-center rounded-xl border transition-colors ${
+                      embedded ? 'gap-2 px-2.5 py-2' : 'gap-1.5 px-2 py-1.5'
+                    } ${rowTone}`}
                   >
-                    {layer.name}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleVisibility(layer.id)}
-                    className="rounded p-1 text-[#665E57] hover:text-[#252525] cursor-pointer"
-                    aria-label="Toggle visibility"
-                  >
-                    {layer.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onToggleLock(layer.id)}
-                    className="rounded p-1 text-[#665E57] hover:text-[#252525] cursor-pointer"
-                    aria-label="Toggle lock"
-                  >
-                    {layer.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteLayer(layer.id)}
-                    className="rounded p-1 text-[#665E57] hover:text-[#D92D32] cursor-pointer"
-                    aria-label="Delete layer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              );
-            })}
+                    <button
+                      type="button"
+                      onClick={() => onSelectLayer(layer.id)}
+                      className={`min-w-0 flex-1 truncate text-left cursor-pointer ${
+                        embedded ? 'py-1 text-[13px]' : 'text-xs'
+                      } ${!layer.visible ? 'line-through opacity-55' : ''}`}
+                    >
+                      {layer.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleVisibility(layer.id)}
+                      className={`inline-flex shrink-0 items-center justify-center rounded-lg text-[#665E57] transition-colors hover:bg-white hover:text-[#252525] cursor-pointer ${
+                        embedded ? 'h-9 w-9' : 'h-7 w-7'
+                      }`}
+                      aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
+                      aria-pressed={!layer.visible}
+                    >
+                      {layer.visible ? (
+                        <Eye className={embedded ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
+                      ) : (
+                        <EyeOff className={embedded ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleLock(layer.id)}
+                      title={layer.locked ? r.unlock : r.lock}
+                      aria-label={layer.locked ? r.unlock : r.lock}
+                      aria-pressed={layer.locked}
+                      className={`inline-flex shrink-0 items-center justify-center rounded-lg font-medium transition-colors cursor-pointer ${
+                        embedded ? 'h-9 gap-1 px-2.5 text-xs' : 'h-7 w-7'
+                      } ${
+                        layer.locked
+                          ? 'border border-[#E7B84B]/75 bg-[#FFF1CC] text-[#7A4F00] hover:bg-[#FCE5A6]'
+                          : embedded
+                            ? 'border border-[#EAE0D2] bg-white text-[#252525] hover:bg-[#FFF9F0]'
+                            : 'text-[#665E57] hover:bg-white hover:text-[#252525]'
+                      }`}
+                    >
+                      {layer.locked ? (
+                        <Lock className={embedded ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5'} />
+                      ) : (
+                        <Unlock className={embedded ? 'h-3.5 w-3.5' : 'h-3.5 w-3.5'} />
+                      )}
+                      {embedded && (
+                        <span>{layer.locked ? r.unlock : r.lock}</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={layer.locked}
+                      onClick={() => onDeleteLayer(layer.id)}
+                      title={layer.locked ? r.unlockToDelete : r.delete}
+                      aria-label={layer.locked ? r.unlockToDelete : r.delete}
+                      className={`inline-flex shrink-0 items-center justify-center rounded-lg text-[#665E57] transition-colors hover:bg-white hover:text-[#D92D32] disabled:pointer-events-none disabled:opacity-30 cursor-pointer ${
+                        embedded ? 'h-9 w-9' : 'h-7 w-7'
+                      }`}
+                    >
+                      <Trash2 className={embedded ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </TabsContent>

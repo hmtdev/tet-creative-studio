@@ -858,6 +858,27 @@ export class CanvasController {
     this.commitChange();
   }
 
+  public setAllLayersLocked(locked: boolean): void {
+    const objects = this.getObjects();
+    if (objects.length === 0) return;
+    let changed = false;
+    for (const obj of objects) {
+      if (Boolean(obj.lockMovementX) === locked) continue;
+      obj.set({
+        lockMovementX: locked,
+        lockMovementY: locked,
+        lockScalingX: locked,
+        lockScalingY: locked,
+        lockRotation: locked,
+        hasControls: !locked,
+      });
+      changed = true;
+    }
+    if (changed) {
+      this.commitChange();
+    }
+  }
+
   public updateSelected(patch: {
     x?: number;
     y?: number;

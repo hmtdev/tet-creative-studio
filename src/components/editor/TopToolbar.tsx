@@ -85,7 +85,7 @@ export function TopToolbar({
   const jsonRef = useRef<HTMLInputElement | null>(null);
 
   return (
-    <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#EAE0D2] bg-white px-2.5 sm:h-14 sm:gap-4 sm:px-4">
+    <header className="relative z-40 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#EAE0D2] bg-white px-2.5 sm:h-14 sm:gap-4 sm:px-4">
       {/* Left: Back + Name */}
       <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
         <Button size="sm" variant="ghost" onClick={onBack} className="px-2">

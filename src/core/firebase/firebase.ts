@@ -3,6 +3,53 @@ import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from 'virtual:firebase-config';
 
+const REQUIRED_FIREBASE_FIELDS: Array<[keyof typeof firebaseConfig, string]> = [
+  ['apiKey', 'VITE_FIREBASE_API_KEY'],
+  ['authDomain', 'VITE_FIREBASE_AUTH_DOMAIN'],
+  ['projectId', 'VITE_FIREBASE_PROJECT_ID'],
+  ['storageBucket', 'VITE_FIREBASE_STORAGE_BUCKET'],
+  ['messagingSenderId', 'VITE_FIREBASE_MESSAGING_SENDER_ID'],
+  ['appId', 'VITE_FIREBASE_APP_ID'],
+  ['firestoreDatabaseId', 'VITE_FIREBASE_DATABASE_ID'],
+];
+
+const missingFirebaseVars = REQUIRED_FIREBASE_FIELDS
+  .filter(([field]) => !firebaseConfig[field]?.trim())
+  .map(([, envName]) => envName);
+
+if (missingFirebaseVars.length > 0) {
+  const detail = `Thiếu biến cấu hình Firebase lúc build: ${missingFirebaseVars.join(', ')}.`;
+  console.error(detail);
+  if (typeof document !== 'undefined') {
+    const root = document.getElementById('root');
+    if (root) {
+      root.replaceChildren();
+      const wrap = document.createElement('div');
+      wrap.className = 'flex min-h-screen items-center justify-center bg-[#FFF9F0] p-6 text-[#252525]';
+      const card = document.createElement('div');
+      card.className = 'w-full max-w-lg rounded-2xl border border-[#EAE0D2] bg-white p-6 space-y-3';
+      const title = document.createElement('h1');
+      title.className = 'text-lg font-semibold text-[#9F1D25]';
+      title.textContent = 'Chưa có cấu hình Firebase cho bản build này';
+      const body = document.createElement('p');
+      body.className = 'text-sm leading-relaxed text-[#665E57]';
+      body.textContent =
+        'Hãy thêm các biến môi trường sau vào Vercel (Environment Variables) hoặc AI Studio (Settings > Secrets), rồi bấm Redeploy để build lại:';
+      const list = document.createElement('ul');
+      list.className = 'space-y-1 rounded-xl bg-[#FFF9F0] p-3 font-mono text-xs text-[#252525]';
+      for (const name of missingFirebaseVars) {
+        const li = document.createElement('li');
+        li.textContent = name;
+        list.appendChild(li);
+      }
+      card.append(title, body, list);
+      wrap.appendChild(card);
+      root.appendChild(wrap);
+    }
+  }
+  throw new Error(detail);
+}
+
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
