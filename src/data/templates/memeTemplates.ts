@@ -1,0 +1,82 @@
+import type { TetTemplate } from '../../types';
+import { STUDIO_IMAGES } from '../assets';
+
+export const MEME_TEMPLATES: TetTemplate[] = [
+  {
+    id: 'meme-001',
+    name: 'Meme Khi Nào Lấy Chồng',
+    nameEn: 'Classic Top/Bottom Meme',
+    category: 'meme',
+    canvasWidth: 1080,
+    canvasHeight: 1080,
+    trending: true,
+    background: '#252525',
+    elements: [
+      { id: 'mm1-img', type: 'image', name: 'Ảnh meme', role: 'meme-image', x: 0, y: 0, width: 1080, height: 1080, src: STUDIO_IMAGES.portraitWoman, clipShape: 'none' },
+      { id: 'mm1-top', type: 'text', name: 'Chữ trên', role: 'meme-top', text: 'KHI HỌ HÀNG HỎI\n"BAO GIỜ LẤY CHỒNG?"', x: 60, y: 54, width: 960, fontSize: 74, fontFamily: 'Oswald', fontWeight: 'bold', fill: '#FFFFFF', align: 'center', stroke: '#111111', strokeWidth: 8, lineHeight: 1.15 },
+      { id: 'mm1-bot', type: 'text', name: 'Chữ dưới', role: 'meme-bottom', text: 'CƯỜI TƯƠI NHƯ HOA\nĐỂ ĐÁNH TRỐNG LẢNG', x: 60, y: 840, width: 960, fontSize: 74, fontFamily: 'Oswald', fontWeight: 'bold', fill: '#FFFFFF', align: 'center', stroke: '#111111', strokeWidth: 8, lineHeight: 1.15 },
+    ],
+  },
+  {
+    id: 'meme-002',
+    name: 'Meme Trạng Thái Đợi Lì Xì',
+    nameEn: 'Waiting For Lucky Money',
+    category: 'meme',
+    canvasWidth: 1080,
+    canvasHeight: 1080,
+    background: '#FFFFFF',
+    elements: [
+      { id: 'mm2-top', type: 'text', name: 'Tiêu đề meme', role: 'meme-top', text: 'Gương mặt khi nghe câu:\n"Đưa số tài khoản cô lì xì cho!"', x: 64, y: 56, width: 952, fontSize: 54, fontFamily: 'Be Vietnam Pro', fontWeight: 'bold', fill: '#252525', align: 'left', lineHeight: 1.3 },
+      { id: 'mm2-img', type: 'image', name: 'Ảnh biểu cảm', role: 'meme-image', x: 64, y: 248, width: 952, height: 670, src: STUDIO_IMAGES.portraitMan, clipShape: 'rounded', rx: 24 },
+      { id: 'mm2-env', type: 'sticker', name: 'Bao lì xì', assetId: 'stk-bao-lixi', x: 840, y: 740, width: 160, height: 200 },
+      { id: 'mm2-bot', type: 'text', name: 'Chữ dưới', role: 'meme-bottom', text: 'Dạ con cảm ơn cô rất nhiều ạ!', x: 64, y: 956, width: 952, fontSize: 42, fontFamily: 'Be Vietnam Pro', fontWeight: 600, fill: '#D92D32', align: 'center' },
+    ],
+  },
+  {
+    id: 'meme-003',
+    name: 'Meme Bảng Thông Báo Tết',
+    nameEn: 'Tet Notice Board Meme',
+    category: 'meme',
+    canvasWidth: 1080,
+    canvasHeight: 1080,
+    background: '#D92D32',
+    elements: [
+      { id: 'mm3-card', type: 'shape', name: 'Bảng kem', shape: 'rect', x: 76, y: 76, width: 928, height: 928, fill: '#FFF9F0', rx: 32, stroke: '#E7B84B', strokeWidth: 8 },
+      { id: 'mm3-top', type: 'text', name: 'Tiêu đề bảng', role: 'meme-top', text: 'THÔNG BÁO NGÀY TẾT', x: 120, y: 150, width: 840, fontSize: 72, fontFamily: 'Oswald', fontWeight: 'bold', fill: '#D92D32', align: 'center' },
+      { id: 'mm3-div', type: 'decoration', name: 'Đường kẻ', assetId: 'dec-duong-ke-vang', x: 300, y: 262, width: 480, height: 48 },
+      { id: 'mm3-body', type: 'text', name: 'Nội dung', role: 'greeting', text: 'Không hỏi lương.\nKhông hỏi cân nặng.\nKhông hỏi người yêu.\n\nChỉ nhận lì xì và lời khen xinh đẹp.', x: 140, y: 360, width: 800, fontSize: 50, fontFamily: 'Be Vietnam Pro', fontWeight: 700, fill: '#252525', align: 'center', lineHeight: 1.5 },
+      { id: 'mm3-bot', type: 'text', name: 'Chân bảng', role: 'meme-bottom', text: 'Xin chân thành cảm ơn!', x: 160, y: 850, width: 760, fontSize: 42, fontFamily: 'Playfair Display', fontWeight: 'bold', fill: '#9F1D25', align: 'center' },
+      { id: 'mm3-lion', type: 'sticker', name: 'Đầu lân', assetId: 'stk-dau-lan', x: 800, y: 780, width: 160, height: 160 },
+    ],
+  },
+  {
+    id: 'meme-004',
+    name: 'Meme Bánh Chưng & Cân Nặng',
+    nameEn: 'Banh Chung Diet Meme',
+    category: 'meme',
+    canvasWidth: 1080,
+    canvasHeight: 1080,
+    background: '#174A43',
+    elements: [
+      { id: 'mm4-top', type: 'text', name: 'Chữ trên', role: 'meme-top', text: 'MÙNG 1: TẾT NÀY QUYẾT GIẢM CÂN', x: 70, y: 80, width: 940, fontSize: 56, fontFamily: 'Oswald', fontWeight: 'bold', fill: '#E7B84B', align: 'center' },
+      { id: 'mm4-bc', type: 'sticker', name: 'Bánh chưng', assetId: 'stk-banh-chung', x: 190, y: 260, width: 320, height: 320 },
+      { id: 'mm4-dh', type: 'sticker', name: 'Dưa hấu', assetId: 'stk-dua-hau', x: 560, y: 280, width: 320, height: 290 },
+      { id: 'mm4-mid', type: 'text', name: 'Chữ giữa', text: 'MÙNG 3:', x: 140, y: 640, width: 800, fontSize: 64, fontFamily: 'Oswald', fontWeight: 'bold', fill: '#FFF9F0', align: 'center' },
+      { id: 'mm4-bot', type: 'text', name: 'Chữ dưới', role: 'meme-bottom', text: '"CHO EM THÊM MIẾNG BÁNH CHƯNG CHIÊN"', x: 80, y: 740, width: 920, fontSize: 54, fontFamily: 'Be Vietnam Pro', fontWeight: 'bold', fill: '#FFF9F0', align: 'center', lineHeight: 1.35 },
+    ],
+  },
+  {
+    id: 'meme-005',
+    name: 'Meme Hội Bạn Ra Quân',
+    nameEn: 'Squad Reaction Meme',
+    category: 'meme',
+    canvasWidth: 1080,
+    canvasHeight: 1080,
+    background: '#FFF9F0',
+    elements: [
+      { id: 'mm5-top', type: 'text', name: 'Chữ trên', role: 'meme-top', text: 'Cả nhóm khi nhận được\nphong bao lì xì đầu tiên', x: 60, y: 50, width: 960, fontSize: 54, fontFamily: 'Be Vietnam Pro', fontWeight: 'bold', fill: '#9F1D25', align: 'center', lineHeight: 1.25 },
+      { id: 'mm5-img', type: 'image', name: 'Ảnh nhóm', role: 'meme-image', x: 60, y: 230, width: 960, height: 690, src: STUDIO_IMAGES.showcaseSquad, clipShape: 'rounded', rx: 24 },
+      { id: 'mm5-bot', type: 'text', name: 'Chữ dưới', role: 'meme-bottom', text: 'Tình bạn bền vững nhờ lì xì!', x: 80, y: 956, width: 920, fontSize: 42, fontFamily: 'Be Vietnam Pro', fontWeight: 700, fill: '#252525', align: 'center' },
+    ],
+  },
+];

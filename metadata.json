@@ -1,0 +1,6 @@
+{
+  "name": "Tet Creative Studio",
+  "description": "Tạo avatar Tết, QR lì xì, ảnh đếm người, thiệp chúc Tết và meme ngay trên trình duyệt — không cần đăng nhập.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

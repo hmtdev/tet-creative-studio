@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme {
+  --color-tet-red: #D92D32;
+  --color-tet-deep: #9F1D25;
+  --color-tet-gold: #E7B84B;
+  --color-tet-cream: #FFF9F0;
+  --color-tet-surface: #FFFFFF;
+  --color-tet-ink: #252525;
+  --color-tet-muted: #665E57;
+  --color-tet-line: #EAE0D2;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-cute: "Baloo 2", "Be Vietnam Pro", system-ui, sans-serif;
+  --font-serif: "Playfair Display", "Lora", "Times New Roman", serif;
+  --font-display: "Playfair Display", "Lora", "Times New Roman", serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-tet-cream);
+    color: var(--color-tet-ink);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: var(--color-tet-red);
+  }
+}
+
+.checkerboard-bg {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #ece6dd 25%, transparent 25%),
+    linear-gradient(-45deg, #ece6dd 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ece6dd 75%),
+    linear-gradient(-45deg, transparent 75%, #ece6dd 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.workspace-grid {
+  background-color: #f2ece3;
+  background-image: radial-gradient(#d8cec0 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* Subtle custom scrollbars for editor sidebars */
+.editor-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.editor-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.editor-scroll::-webkit-scrollbar-thumb {
+  background: #d7ccbd;
+  border-radius: 9999px;
+}
+.editor-scroll::-webkit-scrollbar-thumb:hover {
+  background: #bfb19f;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
