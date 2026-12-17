@@ -106,6 +106,55 @@ export async function cropImageDataUrl(
   };
 }
 
+export interface PixelCropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Crops an image using exact natural-pixel coordinates and outputs a lossless PNG
+ * (downscaling only if larger than maxDimension so QR modules stay crisp).
+ */
+export async function cropImageRectDataUrl(
+  src: string,
+  rect: PixelCropRect,
+  maxDimension = 1200
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const img = await loadImageElement(src);
+  const natW = img.naturalWidth;
+  const natH = img.naturalHeight;
+
+  const sx = Math.max(0, Math.min(natW - 1, Math.round(rect.x)));
+  const sy = Math.max(0, Math.min(natH - 1, Math.round(rect.y)));
+  const sw = Math.max(1, Math.min(natW - sx, Math.round(rect.width)));
+  const sh = Math.max(1, Math.min(natH - sy, Math.round(rect.height)));
+
+  const scale = Math.min(1, maxDimension / Math.max(sw, sh));
+  const dw = Math.max(1, Math.round(sw * scale));
+  const dh = Math.max(1, Math.round(sh * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = dw;
+  canvas.height = dh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D unavailable.');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, dw, dh);
+  ctx.imageSmoothingEnabled = scale < 1;
+  if (scale < 1) {
+    ctx.imageSmoothingQuality = 'high';
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    width: dw,
+    height: dh,
+  };
+}
+
 export function trimTransparentBounds(source: HTMLCanvasElement): HTMLCanvasElement {
   const ctx = source.getContext('2d');
   if (!ctx) return source;

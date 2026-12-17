@@ -1,15 +1,16 @@
-import { AlertCircle, CheckCircle2, QrCode, ScanLine, Upload } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, Crop, QrCode, ScanLine, Upload } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCommunity } from '../../app/providers/CommunityProvider';
 import { useI18n } from '../../app/providers/I18nProvider';
 import { useToast } from '../../app/providers/ToastProvider';
-import { fileToDataUrl } from '../../core/image-processing/imageUtils';
+import { fileToDataUrl, type PixelCropRect } from '../../core/image-processing/imageUtils';
 import { formatQrInput, validateQrDataUrl } from '../../core/qr-generator/qrService';
 import type { QrMeta } from '../../types';
 import { Button } from '../ui/button';
 import { Input, Textarea } from '../ui/input';
 import { Slider } from '../ui/slider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { QrCropModal } from './QrCropModal';
 
 interface QrPanelProps {
   currentQrMeta: QrMeta | null;
@@ -27,17 +28,31 @@ export function QrPanel({ currentQrMeta, onApplyQr }: QrPanelProps) {
   const [inputType, setInputType] = useState<'url' | 'facebook' | 'zalo' | 'payment' | 'text'>('url');
   const [value, setValue] = useState('https://tetcreativestudio.app/lixi');
   const [uploadedSrc, setUploadedSrc] = useState<string | null>(null);
+  const [rawUploadedSrc, setRawUploadedSrc] = useState<string | null>(null);
+  const [lastCropRect, setLastCropRect] = useState<PixelCropRect | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
+  const [cropStageSrc, setCropStageSrc] = useState<string | null>(null);
+  const [cropInitialRect, setCropInitialRect] = useState<PixelCropRect | null>(null);
   const [showWhiteBg, setShowWhiteBg] = useState(true);
   const [borderWidth, setBorderWidth] = useState(8);
   const [borderColor, setBorderColor] = useState('#E7B84B');
   const [busy, setBusy] = useState(false);
   const [validation, setValidation] = useState<{ state: 'idle' | 'ok' | 'fail'; data?: string }>({ state: 'idle' });
+  const uploadedSrcRef = useRef<string | null>(null);
+  uploadedSrcRef.current = uploadedSrc;
 
   useEffect(() => {
     if (!currentQrMeta) return;
     setMode(currentQrMeta.mode);
     if (currentQrMeta.value) setValue(currentQrMeta.value);
-    if (currentQrMeta.originalImageSrc) setUploadedSrc(currentQrMeta.originalImageSrc);
+    if (currentQrMeta.originalImageSrc && currentQrMeta.originalImageSrc !== uploadedSrcRef.current) {
+      setUploadedSrc(currentQrMeta.originalImageSrc);
+      setRawUploadedSrc(currentQrMeta.originalImageSrc);
+      setLastCropRect(null);
+      setValidation(
+        currentQrMeta.value ? { state: 'ok', data: currentQrMeta.value } : { state: 'idle' }
+      );
+    }
     setShowWhiteBg(currentQrMeta.showWhiteBg);
     setBorderWidth(currentQrMeta.borderWidth);
     setBorderColor(currentQrMeta.borderColor);
@@ -73,17 +88,58 @@ export function QrPanel({ currentQrMeta, onApplyQr }: QrPanelProps) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      notify(q.crop.fileTooLarge, 'error');
+      return;
+    }
     try {
-      // Preserve original uploaded QR image verbatim
+      // Preserve original uploaded image verbatim so the user can crop full screenshots sharply
       const res = await fileToDataUrl(file, { preserveOriginal: true });
-      setUploadedSrc(res.dataUrl);
-      setValidation({ state: 'idle' });
-      const check = await validateQrDataUrl(res.dataUrl);
-      setValidation(check.valid ? { state: 'ok', data: check.data } : { state: 'fail' });
+      setCropStageSrc(res.dataUrl);
+      setCropInitialRect(null);
+      setCropOpen(true);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Lỗi đọc ảnh QR.', 'error');
     }
   };
+
+  const handleOpenRecrop = () => {
+    const source = rawUploadedSrc ?? uploadedSrc;
+    if (!source) return;
+    setCropStageSrc(source);
+    setCropInitialRect(rawUploadedSrc ? lastCropRect : null);
+    setCropOpen(true);
+  };
+
+  const handleConfirmCrop = (result: {
+    dataUrl: string;
+    rect: PixelCropRect;
+    validation: { state: 'idle' | 'ok' | 'fail'; data?: string };
+  }) => {
+    if (cropStageSrc) {
+      setRawUploadedSrc(cropStageSrc);
+    }
+    setUploadedSrc(result.dataUrl);
+    setLastCropRect(result.rect);
+    setValidation(result.validation);
+  };
+
+  const handleUseOriginal = async (source: string) => {
+    setRawUploadedSrc(source);
+    setUploadedSrc(source);
+    setLastCropRect(null);
+    setValidation({ state: 'idle' });
+    const check = await validateQrDataUrl(source, { addQuietZone: showWhiteBg });
+    setValidation(check.valid ? { state: 'ok', data: check.data } : { state: 'fail' });
+  };
+
+  const handleCropOpenChange = useCallback((open: boolean) => {
+    setCropOpen(open);
+    if (!open) {
+      setCropStageSrc(null);
+      setCropInitialRect(null);
+    }
+  }, []);
 
   const handleApplyUploaded = async () => {
     if (!uploadedSrc) return;
@@ -109,7 +165,7 @@ export function QrPanel({ currentQrMeta, onApplyQr }: QrPanelProps) {
 
   const handleRevalidate = async () => {
     if (!uploadedSrc) return;
-    const check = await validateQrDataUrl(uploadedSrc);
+    const check = await validateQrDataUrl(uploadedSrc, { addQuietZone: showWhiteBg });
     setValidation(check.valid ? { state: 'ok', data: check.data } : { state: 'fail' });
   };
 
@@ -185,14 +241,18 @@ export function QrPanel({ currentQrMeta, onApplyQr }: QrPanelProps) {
                 />
               </div>
               <div className="flex gap-2">
+                <Button size="sm" variant="outline" className="flex-1" onClick={handleOpenRecrop}>
+                  <Crop className="h-3.5 w-3.5" />
+                  {q.recropBtn}
+                </Button>
                 <Button size="sm" variant="secondary" className="flex-1" onClick={handleRevalidate}>
                   <ScanLine className="h-3.5 w-3.5" />
                   {q.validateBtn}
                 </Button>
-                <Button size="sm" variant="primary" className="flex-1" disabled={busy} onClick={handleApplyUploaded}>
-                  {q.addOrUpdate}
-                </Button>
               </div>
+              <Button className="w-full" variant="primary" disabled={busy} onClick={handleApplyUploaded}>
+                {q.addOrUpdate}
+              </Button>
             </div>
           )}
         </TabsContent>
@@ -287,6 +347,15 @@ export function QrPanel({ currentQrMeta, onApplyQr }: QrPanelProps) {
       </div>
 
       <p className="text-[11px] leading-relaxed text-[#665E57]">{q.tips}</p>
+
+      <QrCropModal
+        open={cropOpen}
+        imageSrc={cropStageSrc}
+        initialRect={cropInitialRect}
+        onOpenChange={handleCropOpenChange}
+        onConfirmCrop={handleConfirmCrop}
+        onUseOriginal={handleUseOriginal}
+      />
     </div>
   );
 }
